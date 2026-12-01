@@ -48,7 +48,7 @@ async function renderOffscreenVoucher(invoice: BuInvoice, greeting?: SeasonalGre
         freezeSlogan
       />,
     )
-    window.setTimeout(() => resolve(), 120)
+    window.setTimeout(() => resolve(), 280)
   })
 
   const node = host.querySelector('[data-voucher-export]') as HTMLElement | null
@@ -59,6 +59,8 @@ async function renderOffscreenVoucher(invoice: BuInvoice, greeting?: SeasonalGre
   }
 
   try {
+    // Give season art a beat to paint before snapshot/inlining.
+    await new Promise<void>((resolve) => window.setTimeout(() => resolve(), 200))
     return await buildPdfFromVoucherNode(node)
   } finally {
     root.unmount()

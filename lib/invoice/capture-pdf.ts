@@ -44,6 +44,15 @@ function dataUrlToBytes(dataUrl: string) {
   return bytes
 }
 
+function blobToDataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(reader.error || new Error('Failed to read image'))
+    reader.readAsDataURL(blob)
+  })
+}
+
 async function waitForImages(root: HTMLElement) {
   const images = Array.from(root.querySelectorAll('img'))
   await Promise.all(
@@ -63,6 +72,95 @@ async function waitForImages(root: HTMLElement) {
   )
 }
 
+/** Embed season art as data URLs so html-to-image keeps them in the PDF snapshot. */
+async function inlineImages(root: HTMLElement) {
+  const images = Array.from(root.querySelectorAll('img'))
+  await Promise.all(
+    images.map(async (img) => {
+      const src = img.currentSrc || img.getAttribute('src') || ''
+      if (!src || src.startsWith('data:')) return
+      try {
+        const absolute = new URL(src, window.location.href).href
+        const response = await fetch(absolute, { credentials: 'same-origin', cache: 'force-cache' })
+        if (!response.ok) return
+        const dataUrl = await blobToDataUrl(await response.blob())
+        if (!dataUrl.startsWith('data:')) return
+        img.setAttribute('src', dataUrl)
+        img.removeAttribute('srcset')
+        // Force decode so the snapshot has pixels, not an empty frame.
+        if (typeof img.decode === 'function') {
+          try {
+            await img.decode()
+          } catch {
+            /* ignore decode errors */
+          }
+        }
+      } catch {
+        /* keep original src */
+      }
+    }),
+  )
+}
+
+/**
+ * html-to-image often drops <img> pixels under CSS mask + drop-shadow.
+ * Capture-only: move the shadow off the masked node, and paint season art
+ * as a CSS background so it survives the snapshot. Restored afterward.
+ */
+function prepareCaptureSurface(root: HTMLElement): () => void {
+  const restores: Array<() => void> = []
+
+  root.querySelectorAll<HTMLElement>('*').forEach((el) => {
+    const filter = el.style.filter
+    if (!filter || !/drop-shadow/i.test(filter)) return
+    const masked = Boolean(el.style.maskImage || el.style.webkitMaskImage)
+    const parent = el.parentElement
+    if (masked && parent) {
+      const prevParentFilter = parent.style.filter
+      parent.style.filter = filter
+      el.style.filter = 'none'
+      restores.push(() => {
+        el.style.filter = filter
+        parent.style.filter = prevParentFilter
+      })
+      return
+    }
+    el.style.filter = 'none'
+    restores.push(() => {
+      el.style.filter = filter
+    })
+  })
+
+  root.querySelectorAll('img').forEach((img) => {
+    const src = img.getAttribute('src') || img.currentSrc || ''
+    if (!src) return
+    const cs = getComputedStyle(img)
+    const standIn = document.createElement('div')
+    standIn.setAttribute('data-capture-art', '1')
+    standIn.className = img.className
+    standIn.style.position = cs.position === 'static' ? 'absolute' : cs.position
+    standIn.style.inset = '0'
+    standIn.style.width = '100%'
+    standIn.style.height = '100%'
+    standIn.style.borderRadius = cs.borderRadius
+    standIn.style.opacity = cs.opacity
+    standIn.style.pointerEvents = 'none'
+    standIn.style.zIndex = cs.zIndex === 'auto' ? '0' : cs.zIndex
+    standIn.style.backgroundImage = `url("${src}")`
+    standIn.style.backgroundSize = 'cover'
+    standIn.style.backgroundPosition = 'center'
+    standIn.style.backgroundRepeat = 'no-repeat'
+    img.replaceWith(standIn)
+    restores.push(() => {
+      standIn.replaceWith(img)
+    })
+  })
+
+  return () => {
+    for (let i = restores.length - 1; i >= 0; i -= 1) restores[i]()
+  }
+}
+
 const CAPTURE_PIXEL_RATIO = 2
 
 /** Snapshot the live voucher DOM so the PDF matches the preview exactly. */
@@ -71,42 +169,49 @@ export async function captureVoucherJpeg(
   backgroundColor = '#eef3fb',
 ): Promise<{ jpeg: Uint8Array; width: number; height: number; cssWidth: number; cssHeight: number }> {
   await waitForImages(element)
-  // Let layout/fonts settle one frame.
-  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  await inlineImages(element)
+  await waitForImages(element)
+  const restoreCapture = prepareCaptureSurface(element)
+  try {
+    // Let layout/fonts settle one frame after art promotion.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 
-  const rect = element.getBoundingClientRect()
-  const targetWidth = Math.ceil(Math.max(rect.width, element.scrollWidth, 320))
+    const rect = element.getBoundingClientRect()
+    const targetWidth = Math.ceil(Math.max(rect.width, element.scrollWidth, 320))
 
-  const dataUrl = await toJpeg(element, {
-    quality: 0.97,
-    pixelRatio: CAPTURE_PIXEL_RATIO,
-    backgroundColor,
-    cacheBust: true,
-    includeQueryParams: true,
-    skipFonts: false,
-    width: targetWidth,
-    style: {
-      width: `${targetWidth}px`,
-      maxWidth: `${targetWidth}px`,
-      transform: 'none',
-      margin: '0',
-    },
-  })
+    const dataUrl = await toJpeg(element, {
+      quality: 0.97,
+      pixelRatio: CAPTURE_PIXEL_RATIO,
+      backgroundColor,
+      // Images are already inlined as data URLs — cache-busting would break them.
+      cacheBust: false,
+      skipFonts: false,
+      width: targetWidth,
+      style: {
+        width: `${targetWidth}px`,
+        maxWidth: `${targetWidth}px`,
+        transform: 'none',
+        margin: '0',
+      },
+    })
 
-  const jpeg = dataUrlToBytes(dataUrl)
-  const size = readJpegSize(jpeg)
-  if (!size) throw new Error('Failed to encode voucher image')
+    const jpeg = dataUrlToBytes(dataUrl)
+    const size = readJpegSize(jpeg)
+    if (!size) throw new Error('Failed to encode voucher image')
 
-  // Prefer JPEG pixel geometry so PDF page never crops the capture.
-  const cssWidth = size.width / CAPTURE_PIXEL_RATIO
-  const cssHeight = size.height / CAPTURE_PIXEL_RATIO
+    // Prefer JPEG pixel geometry so PDF page never crops the capture.
+    const cssWidth = size.width / CAPTURE_PIXEL_RATIO
+    const cssHeight = size.height / CAPTURE_PIXEL_RATIO
 
-  return {
-    jpeg,
-    width: size.width,
-    height: size.height,
-    cssWidth,
-    cssHeight,
+    return {
+      jpeg,
+      width: size.width,
+      height: size.height,
+      cssWidth,
+      cssHeight,
+    }
+  } finally {
+    restoreCapture()
   }
 }
 
