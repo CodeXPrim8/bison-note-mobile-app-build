@@ -1,10 +1,10 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Download, Eye, Share2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { SeasonalGreetingStub } from '@/components/season/seasonal-greeting-stub'
 import {
   buildCapturedVoucherPdf,
@@ -116,6 +116,19 @@ export function InvoiceVoucherCard({
   greeting?: SeasonalGreeting
   freezeSlogan?: boolean
 }) {
+  const stubRef = useRef<HTMLDivElement>(null)
+  const [stubPx, setStubPx] = useState(200)
+
+  useLayoutEffect(() => {
+    const el = stubRef.current
+    if (!el) return
+    const update = () => setStubPx(Math.max(1, Math.round(el.getBoundingClientRect().height)))
+    update()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null
+    ro?.observe(el)
+    return () => ro?.disconnect()
+  }, [greeting, invoice.number, freezeSlogan])
+
   const metaRows: Array<[string, string]> = [
     ['Invoice', invoice.number],
     ['Date', formatInvoiceWhen(invoice.issuedAt)],
@@ -124,22 +137,38 @@ export function InvoiceVoucherCard({
     ['To', invoice.toId ? `${invoice.toName} (${invoice.toId})` : invoice.toName || 'Recipient'],
   ]
 
+  // Physical ticket silhouette — notches track the live stub height (no clipping).
+  const notchR = 16
+  const notchY = `calc(100% - ${stubPx}px)`
+  const ticketMask = [
+    `radial-gradient(circle ${notchR}px at 0px ${notchY}, transparent ${notchR - 0.5}px, #000 ${notchR}px)`,
+    `radial-gradient(circle ${notchR}px at 100% ${notchY}, transparent ${notchR - 0.5}px, #000 ${notchR}px)`,
+  ].join(', ')
+
   return (
     <div
-      className="relative mx-auto w-full max-w-[22rem] px-4 py-1"
+      className="relative mx-auto w-full max-w-[22rem] px-5 py-3"
       data-voucher-export
       style={{ background: wash }}
     >
       <div
-        className="relative overflow-hidden text-white"
+        className="relative text-white"
         style={{
-          borderRadius: 14,
+          borderRadius: 16,
           background:
             'radial-gradient(120% 70% at 85% -5%, rgba(47,123,255,0.34) 0%, transparent 55%), radial-gradient(90% 50% at 10% 100%, rgba(34,224,255,0.14) 0%, transparent 45%), linear-gradient(165deg, #142a56 0%, #0b1733 48%, #07101f 100%)',
-          boxShadow:
-            '0 22px 44px rgba(7,16,31,0.4), 0 0 0 1px rgba(91,123,176,0.55), inset 0 1px 0 rgba(255,255,255,0.12)',
+          WebkitMaskImage: ticketMask,
+          maskImage: ticketMask,
+          WebkitMaskSize: '100% 100%',
+          maskSize: '100% 100%',
+          WebkitMaskRepeat: 'no-repeat',
+          maskRepeat: 'no-repeat',
+          WebkitMaskComposite: 'source-in',
+          maskComposite: 'intersect',
+          filter: 'drop-shadow(0 18px 28px rgba(7,16,31,0.42)) drop-shadow(0 0 0.7px rgba(120,150,190,0.95))',
         }}
       >
+        {/* Main body */}
         <div className="relative px-5 pb-4 pt-5">
           <div
             className="pointer-events-none absolute inset-3 rounded-md opacity-80"
@@ -209,34 +238,18 @@ export function InvoiceVoucherCard({
           </div>
         </div>
 
-        <div className="relative z-10 px-7">
-          <div className="h-0 w-full border-t border-dashed" style={{ borderColor: 'rgba(126,160,212,0.75)' }} />
-        </div>
-
-        <div className="relative px-5 pb-5 pt-3">
+        {/* Stub grows with content; notches follow via measured height */}
+        <div ref={stubRef} className="relative flex flex-col px-5 pb-4 pt-0">
+          <div className="relative z-10 mb-2.5 px-3">
+            <div
+              className="h-0 w-full border-t-[1.5px] border-dashed"
+              style={{ borderColor: 'rgba(160,190,230,0.9)' }}
+            />
+          </div>
           <SeasonalGreetingStub greeting={greeting} freeze={freezeSlogan} />
           <p className="mt-2 text-center text-[10px] tracking-wide text-white/45">{invoice.number}</p>
         </div>
       </div>
-
-      <span
-        aria-hidden
-        className="pointer-events-none absolute left-0 z-20 h-8 w-8 -translate-x-1/2 -translate-y-1/2 rounded-full"
-        style={{
-          top: '78%',
-          background: wash,
-          boxShadow: 'inset 0 0 0 1px rgba(91,123,176,0.25)',
-        }}
-      />
-      <span
-        aria-hidden
-        className="pointer-events-none absolute right-0 z-20 h-8 w-8 translate-x-1/2 -translate-y-1/2 rounded-full"
-        style={{
-          top: '78%',
-          background: wash,
-          boxShadow: 'inset 0 0 0 1px rgba(91,123,176,0.25)',
-        }}
-      />
     </div>
   )
 }
@@ -277,12 +290,6 @@ export function BuInvoiceDialog({
           color: '#0b1733',
         }}
       >
-        <DialogHeader>
-          <DialogTitle className="text-[#0b1733]">Invoice {invoice.number}</DialogTitle>
-          <DialogDescription className="text-[#0b1733]/55">
-            Ticket-shaped voucher. Share or download the PDF — same look as this preview.
-          </DialogDescription>
-        </DialogHeader>
         <div ref={cardRef}>
           <InvoiceVoucherCard invoice={invoice} wash={PAGE_WASH} />
         </div>
