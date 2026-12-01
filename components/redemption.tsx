@@ -1051,7 +1051,8 @@ export default function Redemption({
 
       <PinPadModal
         open={pinOpen}
-        title="Enter transaction PIN"
+        tipKind="transaction"
+        title="Confirm send to bank"
         busy={busy}
         error={pinError}
         onClose={() => {

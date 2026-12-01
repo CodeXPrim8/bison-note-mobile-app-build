@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button'
 import { AreaChart, BarChart } from '@/components/web/area-chart'
 import { formatNaira } from '@/lib/money'
 import { adminFetch } from '@/components/admin/api'
+import { AdminPnLPanel, type PnLFocus } from '@/components/admin/pnl-panel'
+import { adminAppPath } from '@/lib/admin/path'
 
 type Overview = {
   viewer: string
@@ -38,6 +40,11 @@ type Overview = {
     earned: number
     costs: number
     net: number
+    pnl_label?: string
+    pnl_month?: string
+    earned_14d?: number
+    costs_14d?: number
+    net_14d?: number
   }
   series: {
     days: string[]
@@ -53,13 +60,13 @@ type Overview = {
 }
 
 const LINKS = [
-  { href: '/admin/users', label: 'Users', hint: 'Lookup, edit, suspend, delete' },
-  { href: '/admin/activity', label: 'Activity', hint: 'Who sends the most ɃU' },
-  { href: '/admin/events', label: 'Events', hint: 'Unpublish parties, freeze organisers' },
-  { href: '/admin/withdrawals', label: 'Withdrawals', hint: 'Approve, reject, auto or manual' },
-  { href: '/admin/ads', label: 'Adverts', hint: 'App and website placements' },
-  { href: '/admin/rates', label: 'ɃU rate & fees', hint: 'FX, Squad fees, free quota' },
-  { href: '/admin/money', label: 'Money', hint: 'Making, losing, circulation' },
+  { href: adminAppPath('users'), label: 'Users', hint: 'Lookup, edit, suspend, delete' },
+  { href: adminAppPath('activity'), label: 'Activity', hint: 'Who sends the most ɃU' },
+  { href: adminAppPath('events'), label: 'Events', hint: 'Unpublish parties, freeze organisers' },
+  { href: adminAppPath('withdrawals'), label: 'Withdrawals', hint: 'Approve, reject, auto or manual' },
+  { href: adminAppPath('ads'), label: 'Adverts', hint: 'App and website placements' },
+  { href: adminAppPath('rates'), label: 'ɃU rate & fees', hint: 'FX, Squad fees, free quota' },
+  { href: adminAppPath('money'), label: 'Money', hint: 'Making, losing, circulation' },
 ]
 
 type SenderPreview = {
@@ -75,6 +82,7 @@ export default function SuperAdminPage() {
   const [data, setData] = useState<Overview | null>(null)
   const [senders, setSenders] = useState<SenderPreview[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [pnlFocus, setPnlFocus] = useState<PnLFocus | null>(null)
 
   useEffect(() => {
     adminFetch<Overview>('/api/admin/overview')
@@ -99,12 +107,22 @@ export default function SuperAdminPage() {
   const earned = data.totals.earned ?? 0
   const costs = data.totals.costs ?? 0
   const net = data.totals.net ?? earned - costs
+  const earned14 = data.totals.earned_14d ?? earned
+  const costs14 = data.totals.costs_14d ?? costs
+  const net14 = data.totals.net_14d ?? earned14 - costs14
   const earnedSeries = data.series.earned ?? []
   const costsSeries = data.series.costs ?? []
 
   const paystackPayouts = data.totals.paystack_payouts ?? 0
+  const pnlLabel = data.totals.pnl_label || 'This month'
 
-  const kpis = [
+  const kpis: Array<{
+    label: string
+    value: string
+    hint: string
+    icon: typeof Wallet
+    focus?: PnLFocus
+  }> = [
     { label: 'Money in circulation', value: formatNaira(data.totals.circulation), hint: `${Math.round(data.totals.circulation_bu).toLocaleString()} ɃU`, icon: Wallet },
     {
       label: 'Settlement balance',
@@ -118,19 +136,32 @@ export default function SuperAdminPage() {
       hint: 'All-time successful sends to withdrawal banks',
       icon: CircleDollarSign,
     },
-    { label: 'Making (14d)', value: formatNaira(earned), hint: 'Fees · spread · ticket take', icon: TrendingUp },
-    { label: 'Losing (14d)', value: formatNaira(costs), hint: 'Paystack transfer + stamp', icon: TrendingDown },
     {
-      label: 'Net P&L (14d)',
+      label: `Making (${pnlLabel})`,
+      value: formatNaira(earned),
+      hint: 'Tap for history · fees · spread · ticket take',
+      icon: TrendingUp,
+      focus: 'making',
+    },
+    {
+      label: `Losing (${pnlLabel})`,
+      value: formatNaira(costs),
+      hint: 'Tap for history · Paystack transfer + stamp',
+      icon: TrendingDown,
+      focus: 'losing',
+    },
+    {
+      label: `Net P&L (${pnlLabel})`,
       value: formatNaira(net),
-      hint: net >= 0 ? 'Ahead after costs' : 'Behind after costs',
+      hint: net >= 0 ? 'Tap for history · Making minus Losing' : 'Tap for history · costs beat income',
       icon: Landmark,
+      focus: 'net',
     },
   ]
 
   return (
     <div className="space-y-8">
-      <div className="relative overflow-hidden rounded-[2rem] border border-amber-400/20 bg-gradient-to-br from-amber-500/20 via-background to-primary/20 p-6 md:p-8">
+      <div className="relative overflow-hidden rounded-[2rem] border border-amber-400/25 bg-[#121c32] p-6 md:p-8">
         <p className="text-[11px] font-semibold uppercase tracking-[0.32em] text-amber-300">Super Admin</p>
         <h1 className="mt-2 text-4xl font-bold tracking-tight md:text-5xl">Command center</h1>
         <p className="mt-3 max-w-2xl text-sm text-muted-foreground">
@@ -147,17 +178,44 @@ export default function SuperAdminPage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {kpis.map((item) => (
-          <Card key={item.label} className="border-white/10 bg-card/60 p-5">
-            <div className="flex items-center gap-2 text-amber-300">
-              <item.icon className="h-4 w-4" />
-              <p className="text-xs uppercase tracking-wider">{item.label}</p>
-            </div>
-            <p className="mt-3 text-3xl font-bold">{item.value}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{item.hint}</p>
-          </Card>
-        ))}
+        {kpis.map((item) => {
+          const clickable = Boolean(item.focus)
+          const body = (
+            <>
+              <div className="flex items-center gap-2 text-amber-300">
+                <item.icon className="h-4 w-4" />
+                <p className="text-xs uppercase tracking-wider">{item.label}</p>
+              </div>
+              <p className="mt-3 text-3xl font-bold">{item.value}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{item.hint}</p>
+            </>
+          )
+          if (!clickable || !item.focus) {
+            return (
+              <Card key={item.label} className="border-white/10 bg-card p-5">
+                {body}
+              </Card>
+            )
+          }
+          return (
+            <button
+              key={item.label}
+              type="button"
+              onClick={() => setPnlFocus(item.focus!)}
+              className="rounded-xl text-left transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+            >
+              <Card className="border-white/10 bg-card p-5">{body}</Card>
+            </button>
+          )
+        })}
       </div>
+
+      <AdminPnLPanel
+        open={pnlFocus != null}
+        focus={pnlFocus || 'making'}
+        onClose={() => setPnlFocus(null)}
+        onFocusChange={setPnlFocus}
+      />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="border-white/10 p-5">
@@ -177,7 +235,8 @@ export default function SuperAdminPage() {
             />
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            Green = making (fees & spread) · Rose = losing (Paystack costs) · Net {formatNaira(net)}
+            Green = making (fees & spread) · Rose = losing (Paystack costs) · Net {formatNaira(net14)}
+            {' · '}Making {formatNaira(earned14)} · Losing {formatNaira(costs14)}
           </p>
         </Card>
         <Card className="border-white/10 p-5">
@@ -218,7 +277,7 @@ export default function SuperAdminPage() {
             </p>
           </div>
           <Button asChild variant="outline" size="sm">
-            <Link href="/admin/activity">
+            <Link href={adminAppPath('activity')}>
               <Activity className="mr-2 h-4 w-4" />
               Full ranking
             </Link>
@@ -229,7 +288,7 @@ export default function SuperAdminPage() {
             {senders.map((row, index) => (
               <Link
                 key={row.user_id}
-                href={`/admin/users/${row.user_id}`}
+                href={adminAppPath(`users/${row.user_id}`)}
                 className="flex items-center justify-between gap-3 py-3 transition hover:text-amber-300"
               >
                 <div className="min-w-0">
@@ -265,7 +324,7 @@ export default function SuperAdminPage() {
           <p className="text-sm text-muted-foreground">Live adverts</p>
           <p className="mt-2 text-3xl font-bold">{data.totals.ads_live}</p>
           <Button asChild variant="ghost" className="mt-2 px-0">
-            <Link href="/admin/ads">Manage placements</Link>
+            <Link href={adminAppPath('ads')}>Manage placements</Link>
           </Button>
         </Card>
         <Card className="p-5">
@@ -282,7 +341,7 @@ export default function SuperAdminPage() {
           <Link
             key={item.href}
             href={item.href}
-            className="rounded-2xl border border-white/10 bg-card/40 p-5 transition hover:border-amber-400/40 hover:bg-amber-500/5"
+            className="rounded-2xl border border-white/10 bg-card p-5 transition hover:border-amber-400/40 hover:bg-[#16233b]"
           >
             <p className="font-semibold">{item.label}</p>
             <p className="mt-1 text-sm text-muted-foreground">{item.hint}</p>

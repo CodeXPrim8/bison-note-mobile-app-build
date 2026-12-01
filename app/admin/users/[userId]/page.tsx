@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { formatNaira } from '@/lib/money'
 import { adminFetch } from '@/components/admin/api'
+import { adminAppPath } from '@/lib/admin/path'
 
 type Detail = {
   user: Record<string, unknown> & {
@@ -80,7 +81,7 @@ export default function AdminUserDetailPage() {
     if (!window.confirm('Remove this user from ɃU? They will not be able to sign in.')) return
     try {
       await adminFetch(`/api/admin/users/${params.userId}`, { method: 'DELETE' })
-      router.push('/admin/users')
+      router.push(adminAppPath('users'))
     } catch (err) {
       setError((err as Error).message)
     }

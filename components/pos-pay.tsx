@@ -248,6 +248,7 @@ export default function PosPay({
 
       <PinPadModal
         open={pinOpen}
+        tipKind="transaction"
         title="Confirm POS payment"
         error={pinError}
         busy={busy}

@@ -315,6 +315,7 @@ export default function BuyAirtimeData({
 
       <PinPadModal
         open={pinOpen}
+        tipKind="transaction"
         title="Confirm purchase"
         subtitle={
           selected

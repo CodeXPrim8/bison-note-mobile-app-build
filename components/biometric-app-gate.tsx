@@ -251,8 +251,8 @@ export function BiometricAppGate({ children }: { children: React.ReactNode }) {
       <PinPadModal
         key={pinSheetKey}
         open={pinOpen}
-        title="Enter PIN"
-        subtitle=""
+        tipKind="unlock"
+        title="Unlock Ƀucks"
         busy={busy}
         error={pinError}
         onClose={() => {

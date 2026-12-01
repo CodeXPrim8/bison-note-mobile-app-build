@@ -1,5 +1,7 @@
+import { ADMIN_APP_PATH, toPublicAdminApiPath } from '@/lib/admin/path'
+
 export async function adminFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
+  const res = await fetch(toPublicAdminApiPath(path), {
     credentials: 'include',
     ...init,
     headers: {
@@ -9,7 +11,7 @@ export async function adminFetch<T>(path: string, init?: RequestInit): Promise<T
   })
   const json = await res.json()
   if (res.status === 401) {
-    window.location.assign('/login?next=/admin')
+    window.location.assign(`/login?next=${encodeURIComponent(ADMIN_APP_PATH)}`)
     throw new Error('Sign in required')
   }
   if (!json.status) throw new Error(json.message ?? 'Request failed')

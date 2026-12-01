@@ -435,11 +435,13 @@ export default function Profile({ onNavigate, theme, onThemeChange, initialView 
 
           <PinPadModal
             open={facePinOpen}
+            tipKind="unlock"
             title="Confirm your PIN"
             subtitle="Saved only on this phone, protected by face unlock."
             busy={faceBusy}
             error={facePinError}
             biometric={false}
+            forgotHref={null}
             onClose={() => {
               if (!faceBusy) setFacePinOpen(false)
             }}

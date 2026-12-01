@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { formatNaira } from '@/lib/money'
 import { adminFetch } from '@/components/admin/api'
+import { adminAppPath } from '@/lib/admin/path'
 
 type UserRow = {
   id: string
@@ -156,7 +157,7 @@ export default function AdminUsersPage() {
         </p>
       </div>
 
-      <Card className="border-amber-400/20 bg-amber-500/5 p-5">
+      <Card className="border-amber-400/20 bg-card p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 text-amber-300">
@@ -212,7 +213,7 @@ export default function AdminUsersPage() {
       </p>
       <div className="overflow-x-auto rounded-2xl border border-white/10">
         <table className="w-full text-sm">
-          <thead className="bg-card/60 text-left text-xs uppercase tracking-wider text-muted-foreground">
+          <thead className="bg-card text-left text-xs uppercase tracking-wider text-muted-foreground">
             <tr>
               <th className="px-4 py-3">User</th>
               <th className="px-4 py-3">ɃU ID</th>
@@ -226,7 +227,7 @@ export default function AdminUsersPage() {
             {users.map((row) => (
               <tr key={row.id} className="border-t border-white/5">
                 <td className="px-4 py-3">
-                  <Link href={`/admin/users/${row.id}`} className="font-medium hover:text-amber-300">
+                  <Link href={adminAppPath(`users/${row.id}`)} className="font-medium hover:text-amber-300">
                     {row.name}
                   </Link>
                   {row.email ? <p className="text-xs text-muted-foreground">{row.email}</p> : null}

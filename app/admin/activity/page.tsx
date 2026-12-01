@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { formatNaira } from '@/lib/money'
 import { adminFetch } from '@/components/admin/api'
+import { adminAppPath } from '@/lib/admin/path'
 
 type SenderRow = {
   user_id: string
@@ -101,14 +102,14 @@ export default function AdminActivityPage() {
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
       {top ? (
-        <Card className="border-amber-400/20 bg-gradient-to-br from-amber-500/10 via-card/60 to-transparent p-5">
+        <Card className="border-amber-400/20 bg-card p-5">
           <div className="flex items-start gap-3">
             <div className="rounded-full bg-amber-500/15 p-2 text-amber-300">
               <Activity className="h-5 w-5" />
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-xs uppercase tracking-wider text-muted-foreground">Most active sender · last {days}d</p>
-              <Link href={`/admin/users/${top.user_id}`} className="mt-1 block text-2xl font-bold hover:text-amber-300">
+              <Link href={adminAppPath(`users/${top.user_id}`)} className="mt-1 block text-2xl font-bold hover:text-amber-300">
                 {top.name}
               </Link>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -123,7 +124,7 @@ export default function AdminActivityPage() {
 
       <div className="overflow-x-auto rounded-2xl border border-white/10">
         <table className="w-full text-sm">
-          <thead className="bg-card/60 text-left text-xs uppercase tracking-wider text-muted-foreground">
+          <thead className="bg-card text-left text-xs uppercase tracking-wider text-muted-foreground">
             <tr>
               <th className="px-4 py-3">#</th>
               <th className="px-4 py-3">User</th>
@@ -138,7 +139,7 @@ export default function AdminActivityPage() {
               <tr key={row.user_id} className="border-t border-white/5">
                 <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{index + 1}</td>
                 <td className="px-4 py-3">
-                  <Link href={`/admin/users/${row.user_id}`} className="font-medium hover:text-amber-300">
+                  <Link href={adminAppPath(`users/${row.user_id}`)} className="font-medium hover:text-amber-300">
                     {row.name}
                   </Link>
                   <p className="font-mono text-xs text-muted-foreground">{row.phone || row.email || '—'}</p>

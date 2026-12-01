@@ -63,6 +63,7 @@ export function pnlFromWalletRow(row: Record<string, unknown>): PnLPoint | null 
           ? BU_WITHDRAW_PLATFORM_FEE
           : 0
     costs += positive(meta.paystack_transfer_fee)
+    costs += positive(meta.stamp_fee)
   } else if (direction === 'debit') {
     earned += positive(meta.fee_naira)
   }
@@ -123,6 +124,7 @@ export function foldPnL(
   costs: number
   net: number
   series: { earned: number[]; costs: number[]; net: number[] }
+  daily: Array<{ day: string; earned: number; costs: number; net: number }>
 } {
   const seen = new Set<string>()
   const earnedByDay = new Map(days.map((d) => [d, 0]))
@@ -143,6 +145,12 @@ export function foldPnL(
 
   const earnedSeries = days.map((d) => earnedByDay.get(d) ?? 0)
   const costsSeries = days.map((d) => costsByDay.get(d) ?? 0)
+  const daily = days.map((day, index) => ({
+    day,
+    earned: earnedSeries[index] ?? 0,
+    costs: costsSeries[index] ?? 0,
+    net: (earnedSeries[index] ?? 0) - (costsSeries[index] ?? 0),
+  }))
 
   return {
     earned,
@@ -153,5 +161,88 @@ export function foldPnL(
       costs: costsSeries,
       net: earnedSeries.map((value, i) => value - (costsSeries[i] ?? 0)),
     },
+    daily,
+  }
+}
+
+/** UTC calendar day keys for a rolling window ending today (inclusive). */
+export function lastDayKeys(n: number, now = new Date()): string[] {
+  const days: string[] = []
+  const count = Math.max(1, Math.floor(n))
+  for (let i = count - 1; i >= 0; i -= 1) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+    d.setUTCDate(d.getUTCDate() - i)
+    days.push(d.toISOString().slice(0, 10))
+  }
+  return days
+}
+
+/** All UTC day keys in a calendar month (`YYYY-MM`). */
+export function monthDayKeys(monthId: string): string[] {
+  const match = /^(\d{4})-(\d{2})$/.exec(monthId)
+  if (!match) return []
+  const year = Number(match[1])
+  const month = Number(match[2]) - 1
+  if (!Number.isFinite(year) || month < 0 || month > 11) return []
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+  const days: string[] = []
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    days.push(new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10))
+  }
+  return days
+}
+
+export function currentMonthId(now = new Date()) {
+  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
+export function listRecentMonthIds(count = 6, now = new Date()): string[] {
+  const out: string[] = []
+  for (let i = 0; i < count; i += 1) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1))
+    out.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`)
+  }
+  return out
+}
+
+export function formatMonthLabel(monthId: string) {
+  const match = /^(\d{4})-(\d{2})$/.exec(monthId)
+  if (!match) return monthId
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1))
+  return date.toLocaleString('en-NG', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+}
+
+export type PnLPeriod = 'today' | '7d' | '14d' | '28d' | '30d' | 'month'
+
+export function resolvePnLWindow(input: {
+  period?: string | null
+  month?: string | null
+  now?: Date
+}): { period: PnLPeriod; monthId: string | null; days: string[]; label: string } {
+  const now = input.now ?? new Date()
+  const raw = String(input.period || 'month').toLowerCase()
+  if (raw === 'today' || raw === '1d' || raw === '1') {
+    const days = lastDayKeys(1, now)
+    return { period: 'today', monthId: null, days, label: 'Today' }
+  }
+  if (raw === '7d' || raw === '7') {
+    return { period: '7d', monthId: null, days: lastDayKeys(7, now), label: 'Last 7 days' }
+  }
+  if (raw === '14d' || raw === '14') {
+    return { period: '14d', monthId: null, days: lastDayKeys(14, now), label: 'Last 14 days' }
+  }
+  if (raw === '28d' || raw === '28') {
+    return { period: '28d', monthId: null, days: lastDayKeys(28, now), label: 'Last 28 days' }
+  }
+  if (raw === '30d' || raw === '30') {
+    return { period: '30d', monthId: null, days: lastDayKeys(30, now), label: 'Last 30 days' }
+  }
+  const monthId = String(input.month || currentMonthId(now))
+  const days = monthDayKeys(monthId)
+  return {
+    period: 'month',
+    monthId,
+    days,
+    label: formatMonthLabel(monthId),
   }
 }

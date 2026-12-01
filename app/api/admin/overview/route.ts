@@ -1,6 +1,14 @@
 import { handleRouteError, successResponse } from '@/lib/api/errors'
 import { requireAdmin } from '@/lib/admin/session'
-import { foldPnL, pnlFromPayment, pnlFromWalletRow, type PnLPoint } from '@/lib/admin/pnl'
+import {
+  currentMonthId,
+  foldPnL,
+  formatMonthLabel,
+  monthDayKeys,
+  pnlFromPayment,
+  pnlFromWalletRow,
+  type PnLPoint,
+} from '@/lib/admin/pnl'
 import { creditsByDay } from '@/lib/sales/credits'
 import { listSaleCredits } from '@/lib/account/roles'
 import {
@@ -35,6 +43,9 @@ export async function GET() {
     const organiser = credits.filter((row) => row.kind === 'organiser_sale')
     const affiliate = credits.filter((row) => row.kind === 'affiliate_commission')
 
+    // Cover current calendar month + the 14d chart window (and a little slack).
+    const historyFrom = `${lastDays(45)[0]}T00:00:00.000Z`
+
     const [usersRes, walletsRes, txRes, ledgerRes, paymentsRes, eventsRes, withdrawalsRes, adsRes, paystack] =
       await Promise.all([
         db.from('users').select('id, email, phone_number, first_name, last_name, account_name, role').limit(4000),
@@ -42,17 +53,20 @@ export async function GET() {
         db
           .from('bu_transactions')
           .select('id, user_id, type, amount, status, created_at, metadata')
+          .gte('created_at', historyFrom)
           .order('created_at', { ascending: false })
-          .limit(2000),
+          .limit(4000),
         db
           .from('bu_wallet_ledger')
           .select('id, user_id, type, naira, direction, created_at, reference, metadata')
+          .gte('created_at', historyFrom)
           .order('created_at', { ascending: false })
-          .limit(2000),
+          .limit(8000),
         db
           .from('payments')
           .select('id, kind, amount, status, created_at, fulfilled_at, metadata, reference')
           .in('status', ['success', 'settled', 'paid'])
+          .gte('created_at', historyFrom)
           .order('created_at', { ascending: false })
           .limit(8000),
         db.from('events').select('id, name, is_public, celebrant_id, date, created_at').limit(2000),
@@ -209,6 +223,14 @@ export async function GET() {
     const windowPoints = pnlPoints.filter((point) => point.day >= windowStart)
     const pnl = foldPnL(windowPoints, days)
 
+    // KPI cards show the current calendar month (30/31 days); charts keep the 14d series.
+    const monthId = currentMonthId()
+    const monthDays = monthDayKeys(monthId)
+    const monthStart = monthDays[0] || windowStart
+    const monthEnd = monthDays[monthDays.length - 1] || days[days.length - 1] || monthStart
+    const monthPoints = pnlPoints.filter((point) => point.day >= monthStart && point.day <= monthEnd)
+    const monthPnL = foldPnL(monthPoints, monthDays)
+
     const viewer =
       users.find((row) => String(row.id) === liveId) ||
       users.find((row) => String(row.phone_number ?? '').includes(String(session?.phone ?? '').slice(-10)))
@@ -237,9 +259,15 @@ export async function GET() {
         ticket_naira:
           organiser.reduce((sum, row) => sum + Number(row.naira || 0), 0) +
           affiliate.reduce((sum, row) => sum + Number(row.naira || 0), 0),
-        earned: pnl.earned,
-        costs: pnl.costs,
-        net: pnl.net,
+        earned: monthPnL.earned,
+        costs: monthPnL.costs,
+        net: monthPnL.net,
+        pnl_window: 'month',
+        pnl_label: formatMonthLabel(monthId),
+        pnl_month: monthId,
+        earned_14d: pnl.earned,
+        costs_14d: pnl.costs,
+        net_14d: pnl.net,
       },
       series: {
         days,

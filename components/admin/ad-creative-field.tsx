@@ -11,6 +11,7 @@ import {
   slotRatioLabel,
   slotSizeLabel,
 } from '@/lib/admin/ad-slots'
+import { adminAppPath, toPublicAdminApiPath } from '@/lib/admin/path'
 
 function inferMime(file: File) {
   if (file.type) return file.type
@@ -97,7 +98,7 @@ export function AdCreativeField({
         return
       }
 
-      const signRes = await fetch('/api/admin/ads/upload', {
+      const signRes = await fetch(toPublicAdminApiPath('/api/admin/ads/upload'), {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -112,7 +113,7 @@ export function AdCreativeField({
       })
       const signJson = await signRes.json()
       if (signRes.status === 401) {
-        window.location.assign('/login?next=/admin/ads')
+        window.location.assign(`/login?next=${encodeURIComponent(adminAppPath('ads'))}`)
         return
       }
       if (!signJson.status) {

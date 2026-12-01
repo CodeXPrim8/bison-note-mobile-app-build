@@ -46,8 +46,16 @@ export function isPublicApiPath(pathname: string, method: string): boolean {
 
 /** Block open-redirects after login. */
 export function safeNextPath(next: string | null | undefined, fallback = '/app'): string {
-  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) {
+  if (!next) return fallback
+  let path = next
+  try {
+    // Undo accidental double-encoding from unicode paths in query strings.
+    path = decodeURIComponent(path)
+  } catch {
+    // keep raw
+  }
+  if (!path.startsWith('/') || path.startsWith('//') || path.startsWith('/\\')) {
     return fallback
   }
-  return next
+  return path
 }

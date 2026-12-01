@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { formatNaira } from '@/lib/money'
 import { adminFetch } from '@/components/admin/api'
+import { adminAppPath } from '@/lib/admin/path'
 
 type Row = {
   id: string
@@ -121,7 +122,7 @@ export default function AdminWithdrawalsPage() {
             </a>
           </Button>
           <Button asChild variant="outline">
-            <a href="/admin/money">Money</a>
+            <a href={adminAppPath('money')}>Money</a>
           </Button>
         </div>
       </Card>

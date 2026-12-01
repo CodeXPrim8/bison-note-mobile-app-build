@@ -3,6 +3,19 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { updateSession } from '@/lib/supabase/middleware'
 import { rateLimit } from '@/lib/api/rate-limit'
 import { isPublicApiPath, isPublicPagePath, safeNextPath } from '@/lib/auth/paths'
+import {
+  decodePathname,
+  isLegacyAdminApiPath,
+  isLegacyAdminAppPath,
+  isLegacyUnicodeAdminApiPath,
+  isLegacyUnicodeAdminAppPath,
+  isPublicAdminApiPath,
+  isPublicAdminAppPath,
+  toAsciiAdminApiPath,
+  toAsciiAdminAppPath,
+  toInternalAdminApiPath,
+  toInternalAdminAppPath,
+} from '@/lib/admin/path'
 
 function copyCookies(from: NextResponse, to: NextResponse) {
   from.cookies.getAll().forEach((cookie) => to.cookies.set(cookie))
@@ -11,7 +24,7 @@ function copyCookies(from: NextResponse, to: NextResponse) {
 
 function loginRedirect(request: NextRequest, sessionResponse: NextResponse) {
   const url = request.nextUrl.clone()
-  const next = `${request.nextUrl.pathname}${request.nextUrl.search}`
+  const next = `${decodePathname(request.nextUrl.pathname)}${request.nextUrl.search}`
   url.pathname = '/login'
   url.search = ''
   url.searchParams.set('next', safeNextPath(next))
@@ -30,6 +43,58 @@ export async function middleware(request: NextRequest) {
 
   const { pathname } = request.nextUrl
   const { response, user } = await updateSession(request)
+
+  // Hide legacy /admin — scanners get home, not a login hint.
+  if (isLegacyAdminAppPath(pathname)) {
+    const url = request.nextUrl.clone()
+    url.pathname = '/'
+    url.search = ''
+    return copyCookies(response, NextResponse.redirect(url))
+  }
+  if (isLegacyAdminApiPath(pathname)) {
+    return NextResponse.json({ status: false, message: 'Not found', code: 'NOT_FOUND' }, { status: 404 })
+  }
+
+  // Old Unicode admin URLs → ASCII /OziB so the address bar never shows %C9%83.
+  if (isLegacyUnicodeAdminAppPath(pathname)) {
+    const ascii = toAsciiAdminAppPath(pathname)
+    if (ascii) {
+      const url = request.nextUrl.clone()
+      url.pathname = ascii
+      return copyCookies(response, NextResponse.redirect(url, 308))
+    }
+  }
+  if (isLegacyUnicodeAdminApiPath(pathname)) {
+    const ascii = toAsciiAdminApiPath(pathname)
+    if (ascii) {
+      const url = request.nextUrl.clone()
+      url.pathname = ascii
+      return copyCookies(response, NextResponse.redirect(url, 308))
+    }
+  }
+
+  // Public Super Admin path → internal /admin (auth still required).
+  if (isPublicAdminApiPath(pathname)) {
+    if (!user) {
+      return NextResponse.json(
+        { status: false, message: 'Sign in required', code: 'UNAUTHORIZED' },
+        { status: 401 },
+      )
+    }
+    const internal = toInternalAdminApiPath(pathname)
+    if (!internal) return response
+    const url = request.nextUrl.clone()
+    url.pathname = internal
+    return copyCookies(response, NextResponse.rewrite(url))
+  }
+  if (isPublicAdminAppPath(pathname)) {
+    if (!user) return loginRedirect(request, response)
+    const internal = toInternalAdminAppPath(pathname)
+    if (!internal) return response
+    const url = request.nextUrl.clone()
+    url.pathname = internal
+    return copyCookies(response, NextResponse.rewrite(url))
+  }
 
   if (pathname.startsWith('/api/v1/gateway')) {
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'

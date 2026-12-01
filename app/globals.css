@@ -1303,6 +1303,68 @@
   }
 }
 
+/* ——— Super Admin: solid panels (no marketing glass — must stay readable) ——— */
+.bu-admin {
+  --bu-navy: #0b1733;
+  --bu-navy-deep: #07101f;
+  --background: #07101f;
+  --foreground: #f4f7ff;
+  --card: #101a2e;
+  --card-foreground: #f4f7ff;
+  --popover: #101a2e;
+  --popover-foreground: #f4f7ff;
+  --primary: #2f7bff;
+  --primary-foreground: #ffffff;
+  --secondary: #16233b;
+  --secondary-foreground: #f4f7ff;
+  --muted: #16233b;
+  --muted-foreground: rgba(224, 223, 245, 0.72);
+  --accent: #1a2a48;
+  --accent-foreground: #f4f7ff;
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --border: rgba(201, 200, 234, 0.18);
+  --input: #16233b;
+  --ring: #2f7bff;
+  color: var(--foreground);
+  background: #07101f;
+  font-family: var(--font-bu-body), system-ui, sans-serif;
+}
+
+.bu-admin [data-slot='card'] {
+  /* Keep cards opaque — never inherit marketing glass blur. */
+  box-shadow: none;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.bu-admin input,
+.bu-admin textarea,
+.bu-admin select {
+  background: #0c1526;
+  border-color: rgba(201, 200, 234, 0.22);
+  color: #f4f7ff;
+}
+
+/* Hide the bright Windows/browser scrollbar on Super Admin (scroll still works). */
+html:has(.bu-admin),
+html:has(.bu-admin) body,
+.bu-admin,
+.bu-admin * {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html:has(.bu-admin)::-webkit-scrollbar,
+html:has(.bu-admin) body::-webkit-scrollbar,
+.bu-admin::-webkit-scrollbar,
+.bu-admin *::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none !important;
+  background: transparent !important;
+}
+
 /* ——— Public website: Midnight Mist (lavender atmosphere × cyber energy) ——— */
 .bu-site {
   --bu-navy: #0b1733;

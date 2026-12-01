@@ -25,7 +25,7 @@ import {
   quotePeerMoveBu,
 } from '@/lib/bu-rate'
 import { useAccount } from '@/components/account-store'
-import { BuInvoiceActions } from '@/components/bu-invoice'
+import { BuInvoiceActions, InvoiceVoucherCard } from '@/components/bu-invoice'
 import { PinPadModal } from '@/components/pin-pad-modal'
 import { invoiceNumberFromId, type BuInvoice } from '@/lib/invoice/document'
 import { historyBucket, walletDirection } from '@/lib/wallet/direction'
@@ -1318,56 +1318,44 @@ export default function SendBU({
 
       {step === 'success' && transfers.length > 0 && (
         <>
-          <div className="px-4">
-            <Card className={`${transfers[0].type === 'tip' ? 'border-yellow-400/30 bg-yellow-400/10' : 'border-green-400/30 bg-green-400/10'} p-6 mb-4`}>
+          <div className="px-4 pb-4">
+            <Card
+              className={`${
+                transfers[0].type === 'tip'
+                  ? 'border-yellow-400/30 bg-yellow-400/10'
+                  : 'border-green-400/30 bg-green-400/10'
+              } mb-4 p-4`}
+            >
               <div className="flex items-start gap-3">
-                <CheckCircle className={`h-6 w-6 ${transfers[0].type === 'tip' ? 'text-yellow-400' : 'text-green-400'} flex-shrink-0 mt-0.5`} />
-                <div className="flex-1">
-                  <h3 className={`font-semibold mb-2 ${transfers[0].type === 'tip' ? 'text-yellow-400' : 'text-green-400'}`}>
+                <CheckCircle
+                  className={`mt-0.5 h-5 w-5 flex-shrink-0 ${
+                    transfers[0].type === 'tip' ? 'text-yellow-400' : 'text-green-400'
+                  }`}
+                />
+                <div className="min-w-0 flex-1">
+                  <h3
+                    className={`font-semibold ${
+                      transfers[0].type === 'tip' ? 'text-yellow-400' : 'text-green-400'
+                    }`}
+                  >
                     {transfers[0].type === 'tip' ? 'Tip Sent Instantly!' : 'ɃU Sent Successfully!'}
                   </h3>
-                  <p className="text-sm text-muted-foreground">
-                    {transfers[0].type === 'tip' 
-                      ? 'Your tip has been transferred instantly to the recipient\'s wallet. No cash needed!'
-                      : 'Your ɃU has been transferred to the recipient\'s wallet.'}
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {transfers[0].type === 'tip'
+                      ? 'Your tip landed in their wallet. Share the seasonal voucher below.'
+                      : 'Your ɃU landed in their wallet. Share the seasonal voucher below.'}
                   </p>
                 </div>
               </div>
             </Card>
 
-            <Card className="border-primary/20 bg-card p-4 mb-4">
-              <h4 className="font-semibold mb-3">Transfer Details</h4>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Recipient:</span>
-                  <span className="font-semibold">{transfers[0].recipientName}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Username:</span>
-                  <span className="font-semibold">{transfers[0].recipientUsername}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Type:</span>
-                  <span className={`font-semibold ${transfers[0].type === 'tip' ? 'text-yellow-400' : 'text-primary'}`}>
-                    {transfers[0].type === 'tip' ? 'Tip' : 'Transfer'}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Amount:</span>
-                  <span className="font-bold text-red-500">-Ƀ {formatBu(transfers[0].amount)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Status:</span>
-                  <span className="text-green-400">Completed</span>
-                </div>
-                {transfers[0].message && (
-                  <div className="pt-2 border-t border-border">
-                    <p className="text-muted-foreground">Message:</p>
-                    <p className="font-medium">"{transfers[0].message}"</p>
-                  </div>
-                )}
-              </div>
-            </Card>
+            {/* Same seasonal ticket voucher as Send to bank */}
+            <div
+              className="mb-4 overflow-hidden rounded-[1.35rem]"
+              style={{ background: 'linear-gradient(180deg, #dfe8f7 0%, #eef3fb 42%, #f7f9fc 100%)' }}
+            >
+              <InvoiceVoucherCard invoice={transfers[0].invoice} wash="#eef3fb" />
+            </div>
 
             <div className="mb-4">
               <BuInvoiceActions invoice={transfers[0].invoice} />
@@ -1387,11 +1375,7 @@ export default function SendBU({
               >
                 Send More ɃU
               </Button>
-              <Button
-                onClick={() => setStep('history')}
-                variant="outline"
-                className="flex-1"
-              >
+              <Button onClick={() => setStep('history')} variant="outline" className="flex-1">
                 Beneficiaries
               </Button>
             </div>
@@ -1471,6 +1455,8 @@ export default function SendBU({
 
       <PinPadModal
         open={pinOpen}
+        tipKind="transaction"
+        title="Confirm send"
         busy={busy}
         error={pinError}
         onClose={() => {

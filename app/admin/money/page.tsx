@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { AreaChart, BarChart } from '@/components/web/area-chart'
 import { formatNaira } from '@/lib/money'
 import { adminFetch } from '@/components/admin/api'
+import { AdminPnLPanel, type PnLFocus } from '@/components/admin/pnl-panel'
 
 type Overview = {
   rate: number
@@ -29,6 +30,7 @@ type Overview = {
     earned: number
     costs: number
     net: number
+    pnl_label?: string
   }
   series: {
     deposits: number[]
@@ -55,6 +57,7 @@ export default function AdminMoneyPage() {
   const [confirmText, setConfirmText] = useState('')
   const [resetResult, setResetResult] = useState<ResetResult | null>(null)
   const [resetMessage, setResetMessage] = useState<string | null>(null)
+  const [pnlFocus, setPnlFocus] = useState<PnLFocus | null>(null)
 
   async function load() {
     const overview = await adminFetch<Overview>('/api/admin/overview')
@@ -118,6 +121,7 @@ export default function AdminMoneyPage() {
   const net = data.totals.net ?? earned - costs
   const earnedSeries = data.series.earned ?? []
   const costsSeries = data.series.costs ?? []
+  const pnlLabel = data.totals.pnl_label || 'This month'
 
   return (
     <div className="space-y-6">
@@ -125,7 +129,7 @@ export default function AdminMoneyPage() {
         <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-amber-300">Ledger</p>
         <h1 className="mt-1 text-3xl font-bold">Money</h1>
         <p className="text-sm text-muted-foreground">
-          Platform P&amp;L, settlement, and cash movement. 1 ɃU = ₦{data.rate}.
+          Platform P&amp;L (profit &amp; loss), settlement, and cash movement. 1 ɃU = ₦{data.rate}.
         </p>
       </div>
 
@@ -213,23 +217,41 @@ export default function AdminMoneyPage() {
       </Card>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Card className="border-emerald-400/20 p-5">
-          <p className="text-xs uppercase tracking-wider text-muted-foreground">Making · 14 days</p>
-          <p className="mt-2 text-3xl font-bold text-emerald-300">{formatNaira(earned)}</p>
-        </Card>
-        <Card className="border-rose-400/20 p-5">
-          <p className="text-xs uppercase tracking-wider text-muted-foreground">Losing · 14 days</p>
-          <p className="mt-2 text-3xl font-bold text-rose-300">{formatNaira(costs)}</p>
-        </Card>
-        <Card className="border-amber-400/20 p-5">
-          <p className="text-xs uppercase tracking-wider text-muted-foreground">Net P&amp;L · 14 days</p>
-          <p className={`mt-2 text-3xl font-bold ${net >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{formatNaira(net)}</p>
-        </Card>
+        <button type="button" className="text-left" onClick={() => setPnlFocus('making')}>
+          <Card className="border-emerald-400/20 p-5 transition hover:brightness-110">
+            <p className="text-xs uppercase tracking-wider text-muted-foreground">Making · {pnlLabel}</p>
+            <p className="mt-2 text-3xl font-bold text-emerald-300">{formatNaira(earned)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Tap for history &amp; graph</p>
+          </Card>
+        </button>
+        <button type="button" className="text-left" onClick={() => setPnlFocus('losing')}>
+          <Card className="border-rose-400/20 p-5 transition hover:brightness-110">
+            <p className="text-xs uppercase tracking-wider text-muted-foreground">Losing · {pnlLabel}</p>
+            <p className="mt-2 text-3xl font-bold text-rose-300">{formatNaira(costs)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Tap for history &amp; graph</p>
+          </Card>
+        </button>
+        <button type="button" className="text-left" onClick={() => setPnlFocus('net')}>
+          <Card className="border-amber-400/20 p-5 transition hover:brightness-110">
+            <p className="text-xs uppercase tracking-wider text-muted-foreground">Net P&amp;L · {pnlLabel}</p>
+            <p className={`mt-2 text-3xl font-bold ${net >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+              {formatNaira(net)}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">Making − Losing · tap for history</p>
+          </Card>
+        </button>
       </div>
+
+      <AdminPnLPanel
+        open={pnlFocus != null}
+        focus={pnlFocus || 'making'}
+        onClose={() => setPnlFocus(null)}
+        onFocusChange={setPnlFocus}
+      />
 
       <Card className="p-5">
         <h2 className="font-semibold">Making vs losing</h2>
-        <p className="text-sm text-muted-foreground">Last 14 days</p>
+        <p className="text-sm text-muted-foreground">Last 14 days snapshot</p>
         <div className="mt-4">
           <AreaChart
             points={earnedSeries.length ? earnedSeries : [0]}
