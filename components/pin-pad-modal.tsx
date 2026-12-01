@@ -125,11 +125,11 @@ export function PinPadModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center">
+    <div className="fixed inset-0 z-[110] flex items-end justify-center sm:items-center">
       <button
         type="button"
         aria-label="Close PIN pad"
-        className="bu-pin-backdrop absolute inset-0 bg-black/55"
+        className="bu-pin-backdrop absolute inset-0 bg-black/60"
         onClick={() => {
           if (!busy && !faceBusy) onClose()
         }}
@@ -140,7 +140,6 @@ export function PinPadModal({
           <div>
             <h3 className="text-lg font-semibold tracking-tight">{title}</h3>
             {subtitle ? <p className="mt-1 text-sm text-neutral-500">{subtitle}</p> : null}
-            <p className="mt-1 text-xs text-neutral-400">Enter your PIN, then tap Confirm PIN.</p>
           </div>
           <button
             type="button"

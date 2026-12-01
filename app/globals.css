@@ -1010,11 +1010,14 @@
 @keyframes bu-pin-sheet {
   from {
     opacity: 0;
-    transform: translateY(28px) scale(0.98);
+    transform: translateY(72px) scale(0.96);
+  }
+  60% {
+    opacity: 1;
   }
   to {
     opacity: 1;
-    transform: none;
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -1038,11 +1041,12 @@
 }
 
 .bu-pin-backdrop {
-  animation: bu-pin-backdrop 0.28s ease both;
+  animation: bu-pin-backdrop 0.32s ease both;
 }
 
 .bu-pin-sheet {
-  animation: bu-pin-sheet 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: bu-pin-sheet 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
 }
 
 .bu-pin-shake {

@@ -44,6 +44,9 @@ export function markAppUnlocked() {
   if (!isBrowser()) return
   try {
     window.sessionStorage.setItem(BIOMETRIC_UNLOCKED_KEY, '1')
+    // Fresh unlock / login — do not treat a stale background stamp as expired grace.
+    // Key mirrors APP_BACKGROUND_AT_KEY in app-lock (avoid circular import).
+    window.localStorage.removeItem('bu_app_background_at')
   } catch {
     // ignore
   }
