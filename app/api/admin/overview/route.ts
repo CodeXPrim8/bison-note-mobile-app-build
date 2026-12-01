@@ -54,9 +54,9 @@ export async function GET() {
           .select('id, kind, amount, status, created_at, fulfilled_at, metadata, reference')
           .in('status', ['success', 'settled', 'paid'])
           .order('created_at', { ascending: false })
-          .limit(2000),
+          .limit(8000),
         db.from('events').select('id, name, is_public, celebrant_id, date, created_at').limit(2000),
-        db.from('bu_withdrawals').select('*').order('created_at', { ascending: false }).limit(200),
+        db.from('bu_withdrawals').select('*').order('created_at', { ascending: false }).limit(8000),
         db.from('bu_ads').select('id, slot, active').limit(200),
         adminPaystackSnapshot(),
       ])
@@ -82,7 +82,6 @@ export async function GET() {
     const depositByDay = days.map(() => 0)
     const withdrawByDay = days.map(() => 0)
     const seenCash = new Set<string>()
-
     const bump = (series: number[], day: string, amount: number, key: string) => {
       if (!(amount > 0) || seenCash.has(key)) return
       const idx = days.indexOf(day)
@@ -103,7 +102,7 @@ export async function GET() {
       const amount = Math.abs(Number(row.naira ?? 0))
       const ref = String(row.reference ?? meta.move_id ?? row.id ?? '')
       const paymentId = String(meta.payment_id ?? '')
-      if (type === 'deposit' || kind === 'deposit' || kind === 'dedicated_nuban') {
+      if (type === 'deposit' || kind === 'deposit' || kind === 'dedicated_nuban' || kind === 'topup') {
         bump(
           depositByDay,
           day,
@@ -132,7 +131,7 @@ export async function GET() {
       const amount = Math.abs(Number(row.amount ?? 0))
       const ref = String(meta.move_id ?? meta.reference ?? row.id ?? '')
       const paymentId = String(meta.payment_id ?? '')
-      if (type === 'deposit' || kind === 'deposit') {
+      if (type === 'deposit' || kind === 'deposit' || kind === 'topup') {
         bump(
           depositByDay,
           day,
@@ -154,7 +153,7 @@ export async function GET() {
           : {}
       const kind = String(row.kind ?? meta.kind ?? '').toLowerCase()
       if (kind === 'settlement_topup' || meta.kind === 'settlement_topup') continue
-      if (kind !== 'deposit' && kind !== 'topup' && meta.kind !== 'deposit') continue
+      if (kind !== 'deposit' && kind !== 'topup' && meta.kind !== 'deposit' && meta.kind !== 'topup') continue
       const amount = Math.abs(Number(meta.credit_naira ?? meta.bu ?? row.amount ?? 0))
       const paymentId = String(row.id ?? '')
       bump(
@@ -174,6 +173,20 @@ export async function GET() {
         const amount = Math.abs(Number(row.naira ?? 0))
         bump(withdrawByDay, day, amount, `wd:payout:${String(row.id ?? '')}`)
       }
+    }
+
+    /** All-time naira Paystack (or Squad) actually sent to withdrawal bank accounts. */
+    let paystackPayoutsAll = 0
+    const seenPayouts = new Set<string>()
+    for (const row of withdrawals) {
+      const status = String(row.status ?? '').toLowerCase()
+      if (!['paid', 'success', 'completed'].includes(status)) continue
+      const amount = Math.abs(Number(row.naira ?? 0))
+      if (!(amount > 0)) continue
+      const key = String(row.paystack_reference || row.id || '')
+      if (!key || seenPayouts.has(key)) continue
+      seenPayouts.add(key)
+      paystackPayoutsAll += amount
     }
 
     const depositsTotal = depositByDay.reduce((sum, n) => sum + n, 0)
@@ -211,6 +224,7 @@ export async function GET() {
         circulation,
         circulation_bu: circulation / (getBuNairaValue() || 1),
         deposits: depositsTotal,
+        paystack_payouts: paystackPayoutsAll,
         withdrawals: withdrawalsTotal,
         pending_withdrawals: pendingWithdrawals.length,
         pending_naira: pendingWithdrawals.reduce((sum, row) => sum + Number(row.naira || 0), 0),

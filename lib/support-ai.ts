@@ -13,8 +13,8 @@ function faqReply(text: string): string | null {
 
   if (/bank send|send to bank|withdraw|payout|paystack|squad|paused transfer|automatic bank|third party/.test(q)) {
     return [
-      'Bank sends go through Paystack first. If Paystack has paused transfers on the business account, the app tries Squad next.',
-      'Squad can only pay out when the Squad payout wallet has been funded. Until Paystack lifts the pause or Squad is funded, bank sends will fail and your ɃU is returned.',
+      'If bank send is unavailable, Ƀucks apologises and keeps your ɃU safe. You can send ɃU directly to the person instead while bank sends are under maintenance.',
+      'When bank sends work again after a successful payout, the maintenance notice clears for everyone.',
       HAND_OFF,
     ].join(' ')
   }
@@ -75,7 +75,7 @@ async function openAiReply(userText: string, history: SupportMessage[]): Promise
             content: [
               'You are Ƀucks Assist, the in-app support helper for Ƀucks (1 ɃU = ₦1).',
               'Be brief, clear, and accurate. Do not invent account balances, transfer statuses, or refunds.',
-              'If money movement is stuck because Paystack paused third-party payouts, explain that Squad needs wallet funding or Paystack must lift the pause.',
+              'If bank send fails, apologise, say ɃU is safe, suggest sending ɃU directly to the person by name, and mention bank sends may be under maintenance briefly.',
               'Always end by saying customer care can still reply in this chat.',
               'Never ask for PIN, BVN, OTP, or full card numbers.',
             ].join(' '),

@@ -26,6 +26,12 @@ import {
   publicWithdrawalStatus,
   sendWithdrawalPayout,
 } from '@/lib/wallet/payout'
+import {
+  friendlyBankSendFailureMessage,
+  getBankSendMaintenance,
+  isBankSendMaintenanceError,
+  setBankSendMaintenanceActive,
+} from '@/lib/wallet/bank-send-maintenance'
 import { recordBusinessPosBankSale } from '@/lib/pos/sales'
 import { ensureLiveRecipientById } from '@/lib/auth/live-user'
 
@@ -111,14 +117,26 @@ export async function GET(request: Request) {
     if ((!rows.length) && liveId !== user.id) {
       rows = await listWithdrawalRows(db, user.id, 50)
     }
+    const maintenance = await getBankSendMaintenance().catch(() => ({ active: false }))
     return successResponse({
       withdrawals: rows.map(guestRow),
       banks: await guestBanks(),
       min_withdraw_bu: BU_MIN_WITHDRAW,
+      bank_send_maintenance: Boolean(maintenance.active),
     })
   } catch (error) {
     return handleRouteError(error)
   }
+}
+
+function guestPayoutFailureMessage(raw: string, accountName?: string | null) {
+  if (raw === 'BANK_SEND_MAINTENANCE' || isBankSendMaintenanceError(raw)) {
+    return friendlyBankSendFailureMessage(accountName)
+  }
+  if (/paystack|squad|payout wallet|third party|paused transfer/i.test(raw)) {
+    return friendlyBankSendFailureMessage(accountName)
+  }
+  return raw
 }
 
 export async function POST(request: Request) {
@@ -297,6 +315,7 @@ export async function POST(request: Request) {
 
     try {
       const payout = await sendWithdrawalPayout(row, db)
+      await setBankSendMaintenanceActive(false).catch(() => undefined)
       await maybeLogPosBankSale()
       const paidRow = { ...row, status: payout.status, paid_at: payout.status === 'paid' ? new Date().toISOString() : null }
       return successResponse(
@@ -307,29 +326,39 @@ export async function POST(request: Request) {
           paystack_reference: payout.reference,
           remark: remark || null,
           invoice_number: id,
+          bank_send_maintenance: false,
         },
         payout.status === 'paid' ? 'Sent to bank' : 'Send submitted to bank',
       )
     } catch (error) {
-      const message = paystackPayoutMessage(error)
+      const mapped = paystackPayoutMessage(error)
+      const maintenanceHit = mapped === 'BANK_SEND_MAINTENANCE' || isBankSendMaintenanceError(mapped)
+      if (maintenanceHit) {
+        await setBankSendMaintenanceActive(true).catch(() => undefined)
+      }
+      const message = guestPayoutFailureMessage(mapped, accountName)
       try {
         await creditFaceThenCharge(db, {
           userId: liveId,
           faceNaira: quote.bankNaira,
           chargeNaira: roundMoney(quote.totalDebit - quote.bankNaira),
           faceDescription: 'Bank send refunded after payout failed',
-          metadata: { ...meta, withdrawal_id: id, reason: message },
+          metadata: { ...meta, withdrawal_id: id, reason: mapped },
         })
-        await markWithdrawalFailed(id, message, db, 'failed')
+        await markWithdrawalFailed(id, mapped, db, 'failed')
       } catch (refundError) {
         await markWithdrawalFailed(
           id,
-          `${message} Refund also failed: ${refundError instanceof Error ? refundError.message : 'unknown'}`,
+          `${mapped} Refund also failed: ${refundError instanceof Error ? refundError.message : 'unknown'}`,
           db,
         )
-        throw new ApiError(502, 'PAYOUT_FAILED', `${message} ɃU was held. Super Admin can retry or refund.`)
+        throw new ApiError(
+          502,
+          maintenanceHit ? 'BANK_SEND_MAINTENANCE' : 'PAYOUT_FAILED',
+          `${message} Your ɃU may be held — contact support if it does not return.`,
+        )
       }
-      throw new ApiError(502, 'PAYOUT_FAILED', message)
+      throw new ApiError(502, maintenanceHit ? 'BANK_SEND_MAINTENANCE' : 'PAYOUT_FAILED', message)
     }
   } catch (error) {
     return handleRouteError(error)

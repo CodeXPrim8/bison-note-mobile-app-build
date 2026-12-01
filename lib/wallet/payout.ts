@@ -17,16 +17,16 @@ function isPaystackTransferPaused(message: string) {
 export function paystackPayoutMessage(error: unknown) {
   const message = error instanceof Error ? error.message : String(error || 'Bank transfer failed')
   if (/starter business/i.test(message)) {
-    return 'Automatic bank payouts are not enabled yet. Try again later or contact support.'
+    return 'Sorry — we could not send to bank right now. Please try again later.'
   }
-  if (/squad payout wallet needs funding|squad wallet/i.test(message)) {
-    return message.slice(0, 500)
-  }
-  if (isPaystackTransferPaused(message)) {
-    return 'Paystack has paused transfers on this account. Fund the Squad payout wallet, or ask Paystack support to lift the pause.'
+  if (
+    /squad payout wallet needs funding|squad wallet|paused transfers|needs funding before bank/i.test(message) ||
+    isPaystackTransferPaused(message)
+  ) {
+    return 'BANK_SEND_MAINTENANCE'
   }
   if (/insufficient|not enough balance|balance is low|not enough to fulfil|not enough to fulfill/i.test(message)) {
-    return 'Settlement balance is too low to send this payout right now. Try again later.'
+    return 'BANK_SEND_MAINTENANCE'
   }
   if (/otp/i.test(message)) {
     return 'This payout needs an extra confirmation step. Try again shortly, or contact support.'
@@ -36,6 +36,10 @@ export function paystackPayoutMessage(error: unknown) {
   }
   if (/invalid.*account|could not resolve account|could not confirm/i.test(message)) {
     return 'Bank account could not be verified. Check the 10-digit NUBAN and bank, then retry.'
+  }
+  // Never leak provider/ops wording to guests.
+  if (/paystack|squad|payout wallet|third party/i.test(message)) {
+    return 'BANK_SEND_MAINTENANCE'
   }
   return message.slice(0, 500)
 }
@@ -241,9 +245,7 @@ async function sendSquadWithdrawalPayout(
   const wallet = await getSquadMerchantBalance('NGN')
   const amountKobo = nairaToKobo(bankNaira)
   if (!(wallet.balance >= amountKobo)) {
-    throw new Error(
-      'Paystack has paused transfers, and the Squad payout wallet needs funding before bank sends can go out.',
-    )
+    throw new Error('BANK_SEND_MAINTENANCE')
   }
   let accountName = String(row.account_name || '').trim()
   try {
@@ -362,10 +364,8 @@ export async function sendWithdrawalPayout(row: Record<string, unknown>, db: Sup
             : squadError instanceof Error
               ? squadError.message
               : String(squadError || '')
-        if (/needs funding|insufficient|not enough/i.test(squadMessage)) {
-          throw new Error(
-            'Paystack has paused transfers, and the Squad payout wallet needs funding before bank sends can go out.',
-          )
+        if (/needs funding|insufficient|not enough|BANK_SEND_MAINTENANCE/i.test(squadMessage)) {
+          throw new Error('BANK_SEND_MAINTENANCE')
         }
         throw squadError instanceof Error ? squadError : new Error(squadMessage || raw)
       }

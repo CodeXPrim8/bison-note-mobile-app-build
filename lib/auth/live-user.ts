@@ -170,14 +170,17 @@ export async function ensureLiveBuUser(input: {
     input.pinHash ||
     (input.pin ? await bcrypt.hash(input.pin, 10) : await bcrypt.hash(`bu${input.id.replace(/-/g, '').slice(0, 8)}`, 10))
 
+  // Live `users.role` check constraint allows values like user/both/superadmin — not guest.
   const role =
     input.role === 'organizer' ||
     input.role === 'celebrant' ||
     input.role === 'vendor' ||
     input.role === 'merchant' ||
-    input.role === 'guest'
-      ? input.role
-      : 'guest'
+    input.role === 'both'
+      ? 'both'
+      : input.role === 'superadmin' || input.role === 'super_admin'
+        ? 'superadmin'
+        : 'user'
 
   // Never persist synthetic auth emails (bu…@bu.app) as the member contact email.
   const ticketEmail = contactEmail(input.email)

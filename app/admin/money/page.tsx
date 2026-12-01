@@ -20,6 +20,7 @@ type Overview = {
     circulation: number
     circulation_bu: number
     deposits: number
+    paystack_payouts?: number
     withdrawals: number
     ticket_naira: number
     organiser_naira: number
@@ -201,6 +202,16 @@ export default function AdminMoneyPage() {
         </div>
       </Card>
 
+      <Card className="border-sky-400/30 bg-sky-500/5 p-5">
+        <p className="text-xs uppercase tracking-wider text-sky-300">Paid to banks · Paystack</p>
+        <p className="mt-2 text-3xl font-bold text-sky-200">
+          {formatNaira(data.totals.paystack_payouts ?? 0)}
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          All-time successful Paystack transfers to withdrawal bank accounts (Send to bank / cash out).
+        </p>
+      </Card>
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Card className="border-emerald-400/20 p-5">
           <p className="text-xs uppercase tracking-wider text-muted-foreground">Making · 14 days</p>
@@ -232,6 +243,7 @@ export default function AdminMoneyPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           ['In circulation', formatNaira(data.totals.circulation)],
+          ['Paid to banks · all time', formatNaira(data.totals.paystack_payouts ?? 0)],
           ['Deposits · 14d', formatNaira(data.totals.deposits)],
           ['Withdrawals · 14d', formatNaira(data.totals.withdrawals)],
           ['Ticket credits', formatNaira(data.totals.ticket_naira)],

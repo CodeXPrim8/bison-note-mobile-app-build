@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { Mail, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -33,6 +34,8 @@ const ROLE_FILTERS = [
   { id: 'affiliate', label: 'Affiliate' },
 ] as const
 
+const POLL_MS = 15_000
+
 function statusLabel(row: UserRow) {
   if (row.deleted) return 'Removed'
   if (row.suspended) return 'Suspended'
@@ -45,18 +48,39 @@ export default function AdminUsersPage() {
   const [role, setRole] = useState('')
   const [users, setUsers] = useState<UserRow[]>([])
   const [total, setTotal] = useState(0)
+  const [allTotal, setAllTotal] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [joinedNote, setJoinedNote] = useState<string | null>(null)
+  const [mailNote, setMailNote] = useState<string | null>(null)
   const [form, setForm] = useState({ phone: '', first_name: '', last_name: '', pin: '1234', role: 'guest' })
+  const knownTotalRef = useRef<number | null>(null)
+  const qRef = useRef(q)
+  const roleRef = useRef(role)
+  qRef.current = q
+  roleRef.current = role
 
-  async function load(query = q, roleFilter = role) {
-    const data = await adminFetch<{ users: UserRow[]; total: number }>(
-      `/api/admin/users?q=${encodeURIComponent(query)}&role=${encodeURIComponent(roleFilter)}`,
-    )
-    setUsers(data.users)
-    setTotal(data.total)
-    setLoading(false)
+  async function load(query = q, roleFilter = role, opts?: { silent?: boolean }) {
+    const [listed, directory] = await Promise.all([
+      adminFetch<{ users: UserRow[]; total: number }>(
+        `/api/admin/users?q=${encodeURIComponent(query)}&role=${encodeURIComponent(roleFilter)}`,
+      ),
+      query || roleFilter
+        ? adminFetch<{ total: number }>(`/api/admin/users?limit=1`)
+        : Promise.resolve(null),
+    ])
+    setUsers(listed.users)
+    setTotal(listed.total)
+    const nextAll = directory?.total ?? listed.total
+    const prevAll = knownTotalRef.current
+    if (prevAll != null && nextAll > prevAll) {
+      const gained = nextAll - prevAll
+      setJoinedNote(`${gained} new account${gained === 1 ? '' : 's'} just joined`)
+    }
+    knownTotalRef.current = nextAll
+    setAllTotal(nextAll)
+    if (!opts?.silent) setLoading(false)
   }
 
   useEffect(() => {
@@ -70,6 +94,43 @@ export default function AdminUsersPage() {
     return () => window.clearTimeout(handle)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, role])
+
+  useEffect(() => {
+    const poll = window.setInterval(() => {
+      load(qRef.current, roleRef.current, { silent: true }).catch(() => undefined)
+    }, POLL_MS)
+    return () => window.clearInterval(poll)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (!joinedNote) return
+    const handle = window.setTimeout(() => setJoinedNote(null), 8_000)
+    return () => window.clearTimeout(handle)
+  }, [joinedNote])
+
+  useEffect(() => {
+    if (!mailNote) return
+    const handle = window.setTimeout(() => setMailNote(null), 6_000)
+    return () => window.clearTimeout(handle)
+  }, [mailNote])
+
+  function canMail(email: string | null) {
+    if (!email) return false
+    const value = email.trim().toLowerCase()
+    if (!value.includes('@')) return false
+    if (value.endsWith('@bu.app') || value.endsWith('@id.bu.app')) return false
+    return true
+  }
+
+  function queueMail(row: UserRow) {
+    if (!canMail(row.email)) {
+      setMailNote(`${row.name} has no real email on file yet.`)
+      return
+    }
+    // Placeholder until admin mail composer / Resend send is wired.
+    setMailNote(`Mail ready for ${row.name} · ${row.email}. Sending will be configured next.`)
+  }
 
   async function createUser() {
     setBusy(true)
@@ -94,6 +155,33 @@ export default function AdminUsersPage() {
           Every ɃU account, with guest / organiser / affiliate roles. Search by name, phone, ɃU ID, or email.
         </p>
       </div>
+
+      <Card className="border-amber-400/20 bg-amber-500/5 p-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-amber-300">
+              <Users className="h-4 w-4" />
+              <p className="text-xs uppercase tracking-wider">Total users</p>
+            </div>
+            <p className="mt-2 text-4xl font-bold">{loading ? '—' : allTotal.toLocaleString()}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Updates automatically every 15 seconds when new people join
+            </p>
+            {joinedNote ? <p className="mt-2 text-sm font-medium text-emerald-300">{joinedNote}</p> : null}
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setError(null)
+              load().catch((err: Error) => setError(err.message))
+            }}
+          >
+            Refresh now
+          </Button>
+        </div>
+      </Card>
+
       <div className="flex flex-col gap-3">
         <Input
           placeholder="Search a user — name, phone, email, ɃU ID, or affiliate code"
@@ -114,8 +202,13 @@ export default function AdminUsersPage() {
         </div>
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
+      {mailNote ? <p className="text-sm text-sky-300">{mailNote}</p> : null}
       <p className="text-xs text-muted-foreground">
-        {loading ? 'Loading directory…' : `${total} account${total === 1 ? '' : 's'}${q || role ? ' match this search' : ''}`}
+        {loading
+          ? 'Loading directory…'
+          : q || role
+            ? `${total} account${total === 1 ? '' : 's'} match this search · ${allTotal} total`
+            : `${allTotal} account${allTotal === 1 ? '' : 's'}`}
       </p>
       <div className="overflow-x-auto rounded-2xl border border-white/10">
         <table className="w-full text-sm">
@@ -126,6 +219,7 @@ export default function AdminUsersPage() {
               <th className="px-4 py-3">Roles</th>
               <th className="px-4 py-3">Balance</th>
               <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3 text-right">Mail</th>
             </tr>
           </thead>
           <tbody>
@@ -152,6 +246,24 @@ export default function AdminUsersPage() {
                 </td>
                 <td className="px-4 py-3">{formatNaira(row.naira)}</td>
                 <td className="px-4 py-3 text-xs">{statusLabel(row)}</td>
+                <td className="px-4 py-3 text-right">
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8 text-sky-300 hover:bg-sky-500/10 hover:text-sky-200 disabled:opacity-30"
+                    title={
+                      canMail(row.email)
+                        ? `Send mail to ${row.email}`
+                        : 'No real email on this account'
+                    }
+                    disabled={!canMail(row.email)}
+                    onClick={() => queueMail(row)}
+                  >
+                    <Mail className="h-4 w-4" />
+                    <span className="sr-only">Send mail</span>
+                  </Button>
+                </td>
               </tr>
             ))}
           </tbody>

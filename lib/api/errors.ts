@@ -41,9 +41,33 @@ export function successResponse<T>(data: T, message = 'OK', httpStatus = 200): N
   return NextResponse.json({ status: true, message, data }, { status: httpStatus })
 }
 
+function asApiError(error: unknown): ApiError | null {
+  if (error instanceof ApiError) return error
+  // Turbopack/webpack can duplicate the class across chunks so `instanceof` fails.
+  if (
+    error &&
+    typeof error === 'object' &&
+    typeof (error as { message?: unknown }).message === 'string' &&
+    typeof (error as { code?: unknown }).code === 'string' &&
+    typeof (error as { httpStatus?: unknown }).httpStatus === 'number'
+  ) {
+    const httpStatus = (error as { httpStatus: number }).httpStatus
+    if (httpStatus >= 400 && httpStatus < 600) {
+      return new ApiError(
+        httpStatus,
+        (error as { code: string }).code,
+        (error as { message: string }).message,
+        (error as { data?: Record<string, unknown> }).data,
+      )
+    }
+  }
+  return null
+}
+
 export function handleRouteError(error: unknown): NextResponse<ApiErrorBody> {
-  if (error instanceof ApiError) {
-    return errorResponse(error.httpStatus, error.code, error.message, error.data)
+  const apiError = asApiError(error)
+  if (apiError) {
+    return errorResponse(apiError.httpStatus, apiError.code, apiError.message, apiError.data)
   }
   if (error instanceof ZodError) {
     return errorResponse(400, 'VALIDATION_ERROR', error.issues[0]?.message ?? 'Invalid request', {

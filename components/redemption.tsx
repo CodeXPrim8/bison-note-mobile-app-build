@@ -25,6 +25,11 @@ import { invoiceNumberFromId, type BuInvoice } from '@/lib/invoice/document'
 import { ScanAccountButton } from '@/components/scan-account-button'
 import { parsePayQr } from '@/lib/pay-qr'
 import { takeBankScan, type BankScanPrefill } from '@/lib/pay-qr-route'
+import {
+  BANK_SEND_MAINTENANCE_NOTICE,
+  friendlyBankSendFailureMessage,
+  isBankSendMaintenanceError,
+} from '@/lib/wallet/bank-send-copy'
 
 interface WithdrawalRequest {
   id: string
@@ -138,6 +143,8 @@ export default function Redemption({
   const bankPickerRef = useRef<HTMLDivElement | null>(null)
   const [saveBeneficiary, setSaveBeneficiary] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const [bankMaintenance, setBankMaintenance] = useState(false)
+  const [maintenanceOpen, setMaintenanceOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [resolving, setResolving] = useState(false)
   const [pinOpen, setPinOpen] = useState(false)
@@ -234,6 +241,9 @@ export default function Redemption({
       return
     }
     setWithdrawals((json.data?.withdrawals ?? []) as WithdrawalRequest[])
+    const maintenanceOn = Boolean(json.data?.bank_send_maintenance)
+    setBankMaintenance(maintenanceOn)
+    if (maintenanceOn) setMaintenanceOpen(true)
     if (Array.isArray(json.data?.banks) && json.data.banks.length) {
       const next = json.data.banks as BankOption[]
       setBanks(next)
@@ -487,10 +497,21 @@ export default function Redemption({
           return
         }
         setPinOpen(false)
-        setMessage(json.message ?? 'Could not send to bank')
+        const raw = String(json.message ?? 'Could not send to bank')
+        const maintenance =
+          json.code === 'BANK_SEND_MAINTENANCE' || isBankSendMaintenanceError(raw)
+        if (maintenance) {
+          setBankMaintenance(true)
+          setMaintenanceOpen(true)
+          setMessage(friendlyBankSendFailureMessage(form.accountName.trim() || null))
+        } else {
+          setMessage(raw)
+        }
         return
       }
       setPinOpen(false)
+      setBankMaintenance(false)
+      setMaintenanceOpen(false)
       setPosVendorUserId(null)
       applySpendBu(readyQuote.totalDebitBu)
       const row = json.data as WithdrawalRequest & {
@@ -580,6 +601,52 @@ export default function Redemption({
 
   return (
     <div className="space-y-5 bg-transparent pb-28 pt-4 text-neutral-950">
+      {maintenanceOpen ? (
+        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/45 px-4 pb-8 pt-16 sm:items-center">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bank-maint-title"
+            className="w-full max-w-md rounded-[28px] bg-white p-5 text-neutral-950 shadow-[0_24px_60px_rgba(0,0,0,0.35)]"
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-amber-700">Bank sends</p>
+            <h2 id="bank-maint-title" className="mt-1 text-xl font-semibold tracking-tight">
+              Temporarily under maintenance
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-neutral-600">{BANK_SEND_MAINTENANCE_NOTICE}</p>
+            {form.accountName.trim() ? (
+              <p className="mt-3 text-sm text-neutral-700">
+                Tip: send ɃU directly to <span className="font-semibold">{form.accountName.trim()}</span> instead.
+              </p>
+            ) : null}
+            <Button
+              type="button"
+              onClick={() => setMaintenanceOpen(false)}
+              className="bu-press mt-5 h-11 w-full rounded-2xl bg-neutral-950 text-sm font-semibold text-white"
+            >
+              Got it
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {bankMaintenance && !maintenanceOpen ? (
+        <div className="mx-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <p className="font-semibold">Bank sends under maintenance</p>
+          <p className="mt-1 text-amber-900/80">
+            Sending Ƀucks to bank is paused while we strengthen the system. You can still send ɃU directly to the
+            person.
+          </p>
+          <button
+            type="button"
+            className="mt-2 text-xs font-semibold text-amber-800 underline"
+            onClick={() => setMaintenanceOpen(true)}
+          >
+            Read full notice
+          </button>
+        </div>
+      ) : null}
+
       <div className="px-4">
         <div className="bu-well-navy relative mt-1 overflow-hidden rounded-[30px] p-5 text-white shadow-[0_20px_48px_rgba(11,23,51,0.32)]">
           <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(125deg,rgba(255,255,255,0.26)_0%,transparent_40%,rgba(255,255,255,0.08)_100%)]" />

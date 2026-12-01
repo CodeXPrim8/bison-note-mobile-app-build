@@ -15,6 +15,7 @@ export function isPublicPagePath(pathname: string): boolean {
   if (pathname === '/terms') return true
   if (pathname === '/terms-of-service') return true
   if (pathname.startsWith('/g/')) return true
+  if (pathname.startsWith('/preview')) return true
   if (
     pathname === '/icon' ||
     pathname === '/apple-icon' ||

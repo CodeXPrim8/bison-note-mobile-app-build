@@ -24,7 +24,21 @@ declare
   v_first text := nullif(trim(coalesce(p_first_name, '')), '');
   v_last text := nullif(trim(coalesce(p_last_name, '')), '');
   v_account text;
-  v_role text := lower(coalesce(nullif(trim(p_role), ''), 'guest'));
+  -- Live users.role accepts user/both/superadmin (not guest/organizer).
+  v_role text := case lower(coalesce(nullif(trim(p_role), ''), 'guest'))
+    when 'guest' then 'user'
+    when 'organizer' then 'both'
+    when 'organiser' then 'both'
+    when 'celebrant' then 'both'
+    when 'vendor' then 'both'
+    when 'merchant' then 'both'
+    when 'super_admin' then 'superadmin'
+    when 'superadmin' then 'superadmin'
+    when 'admin' then 'superadmin'
+    when 'both' then 'both'
+    when 'user' then 'user'
+    else 'user'
+  end;
   v_email text := nullif(lower(trim(coalesce(p_email, ''))), '');
   v_pin text := nullif(trim(coalesce(p_pin_hash, '')), '');
 begin
@@ -81,12 +95,23 @@ begin
   returning id into v_new;
 
   if v_new is null then
+    -- Last resort: copy any role value the enum accepts, then force guest/requested role.
     insert into public.users (id, phone_number, first_name, last_name, role, pin_hash)
     select p_id, v_phone, v_first, v_last, src.role, v_pin
     from public.users src
     where src.role is not null
     limit 1
     returning id into v_new;
+
+    if v_new is not null then
+      update public.users u
+      set role = coalesce(
+        (select g.role from public.users g where lower(g.role::text) = v_role limit 1),
+        (select g.role from public.users g where lower(g.role::text) = 'guest' limit 1),
+        u.role
+      )
+      where u.id = v_new;
+    end if;
   end if;
 
   if v_new is null then

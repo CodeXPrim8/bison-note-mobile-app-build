@@ -31,7 +31,16 @@ function toSession(row: LegacyUserRow): Omit<BuSession, 'exp'> {
     display_name: display,
     phone: row.phone_number,
     phone_e164: row.phone_number ? normalizePhone(row.phone_number) : null,
-    role: row.role || 'guest',
+    role: (() => {
+      const role = String(row.role || 'guest')
+        .trim()
+        .toLowerCase()
+      if (role === 'guest' || role === 'celebrant' || role === 'vendor' || role === 'merchant' || role === 'organizer') {
+        return role
+      }
+      // New accounts sometimes inherited superadmin from a broken insert path — never session that.
+      return 'guest'
+    })(),
   }
 }
 

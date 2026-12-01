@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Users, Wallet, Landmark, TrendingUp, Banknote, TrendingDown, Activity } from 'lucide-react'
+import { Users, Wallet, Landmark, TrendingUp, Banknote, TrendingDown, Activity, CircleDollarSign } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { AreaChart, BarChart } from '@/components/web/area-chart'
@@ -24,6 +24,7 @@ type Overview = {
     circulation: number
     circulation_bu: number
     deposits: number
+    paystack_payouts?: number
     withdrawals: number
     pending_withdrawals: number
     pending_naira: number
@@ -101,6 +102,8 @@ export default function SuperAdminPage() {
   const earnedSeries = data.series.earned ?? []
   const costsSeries = data.series.costs ?? []
 
+  const paystackPayouts = data.totals.paystack_payouts ?? 0
+
   const kpis = [
     { label: 'Money in circulation', value: formatNaira(data.totals.circulation), hint: `${Math.round(data.totals.circulation_bu).toLocaleString()} ɃU`, icon: Wallet },
     {
@@ -108,6 +111,12 @@ export default function SuperAdminPage() {
       value: data.paystack?.naira == null ? '—' : formatNaira(data.paystack.naira),
       hint: data.paystack?.error ?? 'Live Transfers wallet',
       icon: Banknote,
+    },
+    {
+      label: 'Paid to banks (Paystack)',
+      value: formatNaira(paystackPayouts),
+      hint: 'All-time successful sends to withdrawal banks',
+      icon: CircleDollarSign,
     },
     { label: 'Making (14d)', value: formatNaira(earned), hint: 'Fees · spread · ticket take', icon: TrendingUp },
     { label: 'Losing (14d)', value: formatNaira(costs), hint: 'Paystack transfer + stamp', icon: TrendingDown },
@@ -137,7 +146,7 @@ export default function SuperAdminPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {kpis.map((item) => (
           <Card key={item.label} className="border-white/10 bg-card/60 p-5">
             <div className="flex items-center gap-2 text-amber-300">
@@ -260,9 +269,11 @@ export default function SuperAdminPage() {
           </Button>
         </Card>
         <Card className="p-5">
-          <p className="text-sm text-muted-foreground">Card deposits recorded</p>
-          <p className="mt-2 text-3xl font-bold">{formatNaira(data.totals.deposits)}</p>
-          <p className="text-xs text-muted-foreground">Withdrawn {formatNaira(data.totals.withdrawals)}</p>
+          <p className="text-sm text-muted-foreground">Paid to banks · all time</p>
+          <p className="mt-2 text-3xl font-bold">{formatNaira(paystackPayouts)}</p>
+          <p className="text-xs text-muted-foreground">
+            Last 14d withdrawals {formatNaira(data.totals.withdrawals)} · deposits {formatNaira(data.totals.deposits)}
+          </p>
         </Card>
       </div>
 

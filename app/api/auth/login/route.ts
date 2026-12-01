@@ -78,7 +78,7 @@ export async function POST(request: Request) {
         return attachBuSession(successResponse({ user: { id: legacy.session.id, email: legacy.session.email } }, 'Signed in'), legacy.session)
       }
       if ('wrongPin' in legacy) {
-        return loginFailed('That ɃU ID is registered. The PIN does not match. Use the same PIN as the live ɃU app.')
+        await loginFailed('That ɃU ID is registered. The PIN does not match. Use the same PIN as the live ɃU app.')
       }
       if ('missingVerifier' in legacy) {
         missingVerifier = true
@@ -137,7 +137,7 @@ export async function POST(request: Request) {
             }
           } else if (storedHash.startsWith('$2')) {
             await notePinFailure(emailKeys)
-            return loginFailed('Invalid ɃU ID or PIN')
+            await loginFailed('Invalid ɃU ID or PIN')
           }
         }
       }
@@ -151,7 +151,7 @@ export async function POST(request: Request) {
         await clearPinFailures(hashKeys)
       } else if (pinHash.startsWith('$2')) {
         await notePinFailure(hashKeys)
-        return loginFailed('Invalid ɃU ID or PIN')
+        await loginFailed('Invalid ɃU ID or PIN')
       }
     }
 
@@ -236,7 +236,7 @@ export async function POST(request: Request) {
       )
     }
 
-    return loginFailed('Invalid ɃU ID or PIN')
+    await loginFailed('Invalid ɃU ID or PIN')
   } catch (error) {
     return handleRouteError(error)
   }
