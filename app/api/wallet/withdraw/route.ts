@@ -3,7 +3,14 @@ import { randomUUID } from 'crypto'
 import { tryCreateAdminClient } from '@/lib/supabase/admin'
 import { handleRouteError, successResponse, ApiError } from '@/lib/api/errors'
 import { requireUser } from '@/lib/api/session'
-import { getBuNairaValue, quoteWithdrawBu, roundMoney, WalletAmountError, BU_MIN_WITHDRAW } from '@/lib/bu-rate'
+import {
+  bankSendChargeDescription,
+  getBuNairaValue,
+  quoteWithdrawBu,
+  roundMoney,
+  WalletAmountError,
+  BU_MIN_WITHDRAW,
+} from '@/lib/bu-rate'
 import { getPlatformSettings, getUserControl } from '@/lib/admin/platform'
 import { createDataClient } from '@/lib/supabase/data'
 import { readBuSession } from '@/lib/auth/bu-session'
@@ -247,13 +254,21 @@ export async function POST(request: Request) {
 
     // Send the bank amount first, then the charge. Refuse before either debit when both do not fit.
     const sentDescription = remark ? `Sent to ${bankName} · ${remark}` : `Sent to ${bankName}`
+    const chargeNaira = roundMoney(quote.totalDebit - quote.bankNaira)
     await debitFaceThenCharge(db, {
       userId: liveId,
       faceNaira: quote.bankNaira,
-      chargeNaira: roundMoney(quote.totalDebit - quote.bankNaira),
+      chargeNaira,
       type: 'withdrawal',
       faceDescription: sentDescription,
-      metadata: meta,
+      chargeDescription: bankSendChargeDescription(quote),
+      metadata: {
+        ...meta,
+        stamp_fee: quote.stampFee,
+        partner_fee: quote.paystackFee,
+        platform_fee: quote.platformFee,
+        free_quota_applied: quote.freeQuotaApplied,
+      },
     })
 
     const id = randomUUID()

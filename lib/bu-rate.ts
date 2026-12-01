@@ -2,9 +2,10 @@
  * Wallet FX. Live `wallets.balance` stays naira.
  * Display: 1 ɃU = ₦1. Peer send/tip: free (receiver gets full face).
  * Spray: fee-on-top. Card Fund Wallet: 5% buy spread.
- * Bank transfer in/out: first ₦10,000 under-threshold volume per wallet per WAT day is free;
- * after that (or from ₦10,000+ in one go) guest pays partner pass-through + 0.05% Bucks keep.
- * Pay-out also adds ₦50 stamp from ₦10,000. No flat ₦25 platform fee.
+ * Bank pay-in (receive): always full gross — Bucks absorbs partner cost.
+ * Bank pay-out (send): first ₦20,000 under-threshold volume / WAT day waives Paystack + Bucks keep;
+ * stamp ₦50 from ₦10,000 is always on the sender. Over free volume (or one send ≥ ₦20,000):
+ * Paystack bands + ₦25 Bucks keep + stamp when due.
  * Ticket prices and the 5% ticket service fee stay naira and are separate.
  */
 export const BU_NAIRA_VALUE = 1
@@ -14,16 +15,22 @@ export const BU_MIN_PURCHASE = 2000
 export const BU_MIN_SPRAY = 200
 export const BU_MIN_TRANSFER = 1
 export const BU_MIN_WITHDRAW = 100
-/** @deprecated Flat withdraw platform fee removed; kept for PnL fallback on old rows. */
+/** @deprecated Prefer BU_WITHDRAW_PLATFORM_FLAT for new pay-out quotes. */
 export const BU_WITHDRAW_PLATFORM_FEE = 0
+/** Flat Bucks keep on charged send-to-bank (not applied during free volume). */
+export const BU_WITHDRAW_PLATFORM_FLAT = 25
 export const BU_VTU_MARKUP = 1.02
 export const BU_SPRAY_NOTES = [200, 500, 1000] as const
 export const BU_BUY_PRESETS = [100, 500, 1000, 2000, 5000, 10000, 20000, 50000] as const
 
-export const FREE_UNDER_NAIRA = 10000
+/** Daily free under-threshold send volume + single-tx charge threshold for partner/Bucks fees. */
+export const FREE_UNDER_NAIRA = 20000
+/** Stamp always applies from this face amount (sender pays; never waived). */
+export const STAMP_FROM_NAIRA = 10000
+export const STAMP_NAIRA = 50
 /** @deprecated Count quota removed — free bank allowance is volume (₦) = FREE_UNDER_NAIRA / day. */
 export const FREE_UNDER_PER_DAY = 3
-/** Bucks platform keep as percent points (0.05 → 0.05% → ₦5 at ₦10,000). */
+/** Bucks platform keep as percent points — still used for legacy/admin pay-in previews only. */
 export const PLATFORM_FEE_PERCENT = 0.05
 
 export type FeeProvider = 'paystack' | 'squad'
@@ -83,8 +90,8 @@ export const DEFAULT_SQUAD_FEE_RULES: SquadFeeRulesSettings = {
     partner_percent: 0.1,
     partner_cap_naira: null,
     platform_percent: PLATFORM_FEE_PERCENT,
-    stamp_from_naira: FREE_UNDER_NAIRA,
-    stamp_naira: 50,
+    stamp_from_naira: STAMP_FROM_NAIRA,
+    stamp_naira: STAMP_NAIRA,
   },
 }
 
@@ -100,8 +107,8 @@ export const PAYSTACK_PAY_OUT: PayOutFeeBand = {
   partnerCapNaira: null,
   partnerFloorNaira: null,
   platformPercent: PLATFORM_FEE_PERCENT,
-  stampFromNaira: FREE_UNDER_NAIRA,
-  stampNaira: 50,
+  stampFromNaira: STAMP_FROM_NAIRA,
+  stampNaira: STAMP_NAIRA,
 }
 
 let runtimeBuNairaValue = BU_NAIRA_VALUE
@@ -151,7 +158,7 @@ export type WithdrawQuote = {
   paystackFee: number
   /** Stamp duty when applicable. */
   stampFee: number
-  /** Bucks platform keep (0.05% when charged). */
+  /** Bucks platform keep (flat ₦25 when charged; 0 during free volume). */
   platformFee: number
   totalDebit: number
   totalDebitBu: number
@@ -180,7 +187,7 @@ export type PayInCreditQuote = {
 
 export type BankFeeQuoteOptions = {
   provider?: FeeProvider
-  /** Under-threshold bank volume (₦) already used today (shared pay-in + pay-out). */
+  /** Under-threshold outbound send volume (₦) already used today. */
   freeUsedToday?: number
   freeUnderNaira?: number
   /** @deprecated Ignored — volume quota uses freeUnderNaira. */
@@ -303,7 +310,7 @@ export function paystackTransferPartnerFeeNaira(amountNaira: number): number {
 export function paystackTransferFeeNaira(amountNaira: number): number {
   if (!Number.isFinite(amountNaira) || amountNaira <= 0) return 0
   const transfer = paystackTransferPartnerFeeNaira(amountNaira)
-  const stampDuty = amountNaira >= FREE_UNDER_NAIRA ? 50 : 0
+  const stampDuty = amountNaira + 1e-9 >= STAMP_FROM_NAIRA ? STAMP_NAIRA : 0
   return transfer + stampDuty
 }
 
@@ -346,16 +353,24 @@ export function isGuestChargedForBankAmount(
 export function resolveBankFeeOptions(options?: BankFeeQuoteOptions) {
   const provider: FeeProvider = options?.provider === 'squad' ? 'squad' : 'paystack'
   const policy = policyForProvider(provider, options?.squadRules)
-  const freeUnderNaira = options?.freeUnderNaira ?? policy.freeUnderNaira
+  // Product lock: at least ₦20k free outbound volume (older saved ₦10k settings upgrade).
+  const freeUnderNaira = Math.max(
+    FREE_UNDER_NAIRA,
+    options?.freeUnderNaira ?? policy.freeUnderNaira,
+  )
   const freeUnderPerDay = options?.freeUnderPerDay ?? policy.freeUnderPerDay
   // freeUsedToday is under-threshold volume (₦) used today, not a count.
   const freeUsedToday = Math.max(0, roundMoney(options?.freeUsedToday ?? 0))
   return { provider, policy, freeUnderNaira, freeUnderPerDay, freeUsedToday }
 }
 
+/**
+ * Inbound bank → Bucks: customer always receives the full gross.
+ * Partner / platform costs are absorbed by Bucks (not deducted from credit).
+ */
 export function quotePayInCreditNaira(grossNaira: number, options?: BankFeeQuoteOptions): PayInCreditQuote {
   const gross = roundMoney(grossNaira)
-  const { provider, policy, freeUnderNaira, freeUnderPerDay, freeUsedToday } = resolveBankFeeOptions(options)
+  const { provider } = resolveBankFeeOptions(options)
   if (!(gross > 0)) {
     return {
       gross: 0,
@@ -363,32 +378,17 @@ export function quotePayInCreditNaira(grossNaira: number, options?: BankFeeQuote
       net: 0,
       partnerFee: 0,
       platformFee: 0,
-      freeQuotaApplied: false,
-      provider,
-    }
-  }
-  const charged = isGuestChargedForBankAmount(gross, freeUsedToday, freeUnderNaira, freeUnderPerDay)
-  if (!charged) {
-    return {
-      gross,
-      fee: 0,
-      net: gross,
-      partnerFee: 0,
-      platformFee: 0,
       freeQuotaApplied: true,
       provider,
     }
   }
-  const partnerFee = partnerPayInFeeNaira(gross, policy.payIn)
-  const platformFee = platformKeepNaira(gross, policy.payIn.platformPercent)
-  const fee = roundMoney(partnerFee + platformFee)
   return {
     gross,
-    fee,
-    net: roundMoney(Math.max(0, gross - fee)),
-    partnerFee,
-    platformFee,
-    freeQuotaApplied: false,
+    fee: 0,
+    net: gross,
+    partnerFee: 0,
+    platformFee: 0,
+    freeQuotaApplied: true,
     provider,
   }
 }
@@ -506,7 +506,7 @@ export function vtuDebitNaira(faceNaira: number): { face: number; debit: number;
 
 /**
  * Send-to-bank quote. Bank always receives the full face amount (`bankNaira`).
- * Partner + stamp + platform are charged on top when the guest is billed.
+ * Free daily volume waives Paystack + Bucks keep only. Stamp is never waived.
  */
 export function quoteWithdrawBu(bu: number, options?: BankFeeQuoteOptions): WithdrawQuote {
   if (!Number.isFinite(bu) || bu <= 0) {
@@ -521,25 +521,27 @@ export function quoteWithdrawBu(bu: number, options?: BankFeeQuoteOptions): With
   const roundedBu = roundMoney(bu, 2)
   const naira = nairaFromBu(roundedBu)
   const { provider, policy, freeUnderNaira, freeUnderPerDay, freeUsedToday } = resolveBankFeeOptions(options)
+  const stampFrom = policy.payOut.stampFromNaira ?? STAMP_FROM_NAIRA
+  const stampFee =
+    naira + 1e-9 >= stampFrom ? roundMoney(policy.payOut.stampNaira ?? STAMP_NAIRA) : 0
   const charged = isGuestChargedForBankAmount(naira, freeUsedToday, freeUnderNaira, freeUnderPerDay)
   if (!charged) {
+    const totalDebit = roundMoney(naira + stampFee)
     return {
       bu: roundedBu,
       naira,
       bankNaira: naira,
       paystackFee: 0,
-      stampFee: 0,
+      stampFee,
       platformFee: 0,
-      totalDebit: naira,
-      totalDebitBu: roundedBu,
+      totalDebit,
+      totalDebitBu: buFromNaira(totalDebit),
       freeQuotaApplied: true,
       provider,
     }
   }
   const partnerFee = partnerPayOutFeeNaira(naira, policy.payOut)
-  const stampFee =
-    naira + 1e-9 >= policy.payOut.stampFromNaira ? roundMoney(policy.payOut.stampNaira) : 0
-  const platformFee = platformKeepNaira(naira, policy.payOut.platformPercent)
+  const platformFee = roundMoney(BU_WITHDRAW_PLATFORM_FLAT)
   const totalDebit = roundMoney(naira + partnerFee + stampFee + platformFee)
   return {
     bu: roundedBu,
@@ -553,6 +555,20 @@ export function quoteWithdrawBu(bu: number, options?: BankFeeQuoteOptions): With
     freeQuotaApplied: false,
     provider,
   }
+}
+
+/** Ledger / history label for the charge leg on send-to-bank. */
+export function bankSendChargeDescription(quote: {
+  stampFee: number
+  paystackFee: number
+  platformFee: number
+}): string {
+  const hasStamp = quote.stampFee > 0.004
+  const hasFee = quote.paystackFee + quote.platformFee > 0.004
+  if (hasStamp && hasFee) return 'Stamp + Fee'
+  if (hasStamp) return 'Stamp'
+  if (hasFee) return 'Fee'
+  return 'Fee'
 }
 
 /** Preview helper for admin fee tables. */
@@ -590,13 +606,13 @@ export function previewPayOutRow(
     return null
   }
   const policy = policyForProvider(provider, squadRules)
-  const partnerCost = partnerPayOutFeeNaira(amount, policy.payOut)
-  const stamp =
-    amount + 1e-9 >= policy.payOut.stampFromNaira && !quoted.freeQuotaApplied
-      ? policy.payOut.stampNaira
-      : 0
-  const partnerPlusStamp = quoted.freeQuotaApplied ? partnerCost : roundMoney(partnerCost + stamp)
-  const bucksKeeps = quoted.freeQuotaApplied ? roundMoney(-partnerCost) : quoted.platformFee
+  const partnerCost = quoted.freeQuotaApplied ? 0 : partnerPayOutFeeNaira(amount, policy.payOut)
+  const stamp = quoted.stampFee
+  const partnerPlusStamp = roundMoney(partnerCost + stamp)
+  // Free volume: Bucks absorbs Paystack band (loss). Charged: keeps flat platform fee.
+  const bucksKeeps = quoted.freeQuotaApplied
+    ? roundMoney(-partnerPayOutFeeNaira(amount, policy.payOut))
+    : quoted.platformFee
   return {
     amount: roundMoney(amount),
     guestPaysOnTop: roundMoney(quoted.totalDebit - quoted.bankNaira),

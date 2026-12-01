@@ -22,15 +22,16 @@ function faqReply(text: string): string | null {
   if (/pay.?in|fund|top.?up|virtual account|dva|credit.*wallet|how.*(add|put).*money/.test(q)) {
     return [
       'To add ɃU, open Buy / Fund and transfer into your funding account.',
-      'Under ₦10,000 is credited in full. From ₦10,000 the pay-in fee is ₦25 up to ₦20,000, then 0.3% up to ₦150.',
+      'Money received from another bank is credited in full — no receive fee.',
       HAND_OFF,
     ].join(' ')
   }
 
-  if (/fee|charge|stamp duty|how much/.test(q) && /send|bank|out|transfer|withdraw/.test(q)) {
+  if (/fee|charge|stamp|how much.*(cost|fee)|pricing/.test(q)) {
     return [
-      'When you send ɃU to another bank, the receiver gets the full face amount. You pay the transfer fee + stamp duty (₦50 from ₦10,000) + ₦25 platform fee on top.',
-      'Typical total charge: ₦35 (≤₦5,000), ₦50 (₦5,001–₦9,999), ₦100 (₦10,000–₦50,000), ₦125 (above ₦50,000).',
+      'Receiving from another bank is free. Fees only apply when you send to another bank.',
+      'You get ₦20,000 free send volume per day (transfer fee waived). Stamp is ₦50 from ₦10,000 and is never free.',
+      'After free volume: Paystack band (₦10/₦25/₦50) + ₦25 Ƀucks fee + Stamp when due. History shows Stamp, Fee, or Stamp + Fee.',
       HAND_OFF,
     ].join(' ')
   }
@@ -75,6 +76,7 @@ async function openAiReply(userText: string, history: SupportMessage[]): Promise
             content: [
               'You are Ƀucks Assist, the in-app support helper for Ƀucks (1 ɃU = ₦1).',
               'Be brief, clear, and accurate. Do not invent account balances, transfer statuses, or refunds.',
+              'Fees: bank receive is always free (full gross). Send-to-bank has ₦20,000 free daily volume (waives Paystack + ₦25 Bucks keep only). Stamp ₦50 from ₦10,000 is never free. After free volume: Paystack ₦10/₦25/₦50 + ₦25 Bucks + stamp when due. History labels: Stamp, Fee, or Stamp + Fee.',
               'If bank send fails, apologise, say ɃU is safe, suggest sending ɃU directly to the person by name, and mention bank sends may be under maintenance briefly.',
               'Always end by saying customer care can still reply in this chat.',
               'Never ask for PIN, BVN, OTP, or full card numbers.',

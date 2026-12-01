@@ -140,6 +140,8 @@ export async function debitFaceThenCharge(
     chargeNaira: number
     type: string
     faceDescription: string
+    /** History label for the charge leg — e.g. Stamp, Fee, Stamp + Fee. */
+    chargeDescription?: string
     metadata?: Record<string, unknown>
   },
 ) {
@@ -170,13 +172,14 @@ export async function debitFaceThenCharge(
   }
 
   const chargeMoveId = crypto.randomUUID()
+  const chargeDescription = String(input.chargeDescription || 'Fee').trim() || 'Fee'
   try {
     await moveLiveWallet(db, {
       userId: input.userId,
       naira: charge,
       direction: 'debit',
       type: input.type,
-      description: 'Fee',
+      description: chargeDescription,
       metadata: {
         ...baseMeta,
         kind: 'charge',
@@ -184,6 +187,7 @@ export async function debitFaceThenCharge(
         parent_move_id: faceMoveId,
         leg: 'charge',
         charge_naira: charge,
+        charge_label: chargeDescription,
       },
     })
   } catch {

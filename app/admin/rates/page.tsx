@@ -174,10 +174,11 @@ export default function AdminRatesPage() {
         <div>
           <h2 className="text-xl font-semibold">Squad fee rules</h2>
           <p className="text-sm text-muted-foreground">
-            First ₦{Number(rules.free_under_naira).toLocaleString('en-NG')} of under-threshold bank
-            volume (pay-in + pay-out) per wallet per day (Lagos time) is free. Any single transfer of ₦
-            {Number(rules.free_under_naira).toLocaleString('en-NG')}+ is always charged. After the free
-            volume is used, guest pays partner pass-through + Bucks platform %.
+            Pay-in is always full gross (Bucks absorbs partner cost). Free volume applies to
+            send-to-bank only: first ₦{Number(rules.free_under_naira).toLocaleString('en-NG')} under-threshold
+            pay-out per wallet per day (Lagos time) waives partner + Bucks keep. Stamp from ₦10,000 is
+            never waived. Any single send of ₦{Number(rules.free_under_naira).toLocaleString('en-NG')}+ is
+            always charged (Paystack bands + ₦25 Bucks keep + stamp when due).
           </p>
         </div>
 
@@ -192,7 +193,7 @@ export default function AdminRatesPage() {
 
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="space-y-3 rounded-xl border border-white/10 p-4">
-            <h3 className="font-semibold">Squad pay in</h3>
+            <h3 className="font-semibold">Squad pay in (absorbed — guest always gets full gross)</h3>
             <Field
               label="Partner % (Squad VA)"
               value={String(rules.pay_in.partner_percent)}

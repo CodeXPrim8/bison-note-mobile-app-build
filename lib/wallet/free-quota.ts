@@ -17,30 +17,9 @@ export function startOfDayWAT(now = new Date()): Date {
   return new Date(`${year}-${month}-${day}T00:00:00+01:00`)
 }
 
-function metaGross(row: Record<string, unknown>): number | null {
-  const meta = (row.metadata ?? {}) as Record<string, unknown>
-  const gross = Number(meta.gross_naira)
-  if (Number.isFinite(gross) && gross > 0) return roundMoney(gross)
-  const naira = Number(row.naira)
-  if (Number.isFinite(naira) && naira > 0) return roundMoney(naira)
-  return null
-}
-
-function isBankDepositRow(row: Record<string, unknown>): boolean {
-  const type = String(row.type ?? '').toLowerCase()
-  if (type !== 'deposit') return false
-  const meta = (row.metadata ?? {}) as Record<string, unknown>
-  const channel = String(meta.channel ?? '').toLowerCase()
-  if (channel === 'dedicated_nuban' || channel === 'squad_virtual_account') return true
-  const provider = String(meta.provider ?? '').toLowerCase()
-  if (provider === 'squad' || provider === 'paystack') return true
-  const desc = String(row.description ?? meta.description ?? '').toLowerCase()
-  return /bank transfer top-up/.test(desc)
-}
-
 /**
- * Sum under-threshold bank pay-ins + pay-outs for this wallet since midnight WAT.
- * Shared daily free volume (₦) — not a transaction count.
+ * Sum under-threshold bank pay-outs for this wallet since midnight WAT.
+ * Free volume is outbound-only (receive is always free / full gross).
  */
 export async function sumUnderFreeBankVolumeToday(
   db: SupabaseClient,
@@ -51,32 +30,15 @@ export async function sumUnderFreeBankVolumeToday(
   const since = startOfDayWAT().toISOString()
   const threshold = freeUnderNaira
 
-  const [ledger, withdrawals] = await Promise.all([
-    db
-      .from('bu_wallet_ledger')
-      .select('naira, type, description, metadata, created_at')
-      .eq('user_id', userId)
-      .eq('direction', 'credit')
-      .eq('type', 'deposit')
-      .gte('created_at', since)
-      .limit(500),
-    db
-      .from('bu_withdrawals')
-      .select('naira, status, created_at')
-      .eq('user_id', userId)
-      .gte('created_at', since)
-      .limit(500),
-  ])
+  const { data: withdrawals } = await db
+    .from('bu_withdrawals')
+    .select('naira, status, created_at')
+    .eq('user_id', userId)
+    .gte('created_at', since)
+    .limit(500)
 
   let volume = 0
-  for (const row of (ledger.data ?? []) as Array<Record<string, unknown>>) {
-    if (!isBankDepositRow(row)) continue
-    const gross = metaGross(row)
-    if (gross == null) continue
-    if (gross + 1e-9 < threshold) volume = roundMoney(volume + gross)
-  }
-
-  for (const row of (withdrawals.data ?? []) as Array<Record<string, unknown>>) {
+  for (const row of (withdrawals ?? []) as Array<Record<string, unknown>>) {
     const status = String(row.status ?? '').toLowerCase()
     if (status === 'rejected' || status === 'cancelled') continue
     const face = Number(row.naira)

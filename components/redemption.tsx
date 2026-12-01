@@ -760,14 +760,44 @@ export default function Redemption({
                     <span>Bank receives</span>
                     <span className="font-semibold text-neutral-950">₦{formatNairaPlain(readyQuote.bankNaira)}</span>
                   </div>
-                  <div className="mt-1 flex items-center justify-between gap-2">
-                    <span>Fee</span>
-                    <span className="font-semibold text-neutral-950">
-                      {readyQuote.freeQuotaApplied
-                        ? 'Free today'
-                        : `Ƀ ${formatBu(readyQuote.totalDebitBu - readyQuote.bu)}`}
-                    </span>
-                  </div>
+                  {(() => {
+                    const transferFee = readyQuote.paystackFee + readyQuote.platformFee
+                    const hasStamp = readyQuote.stampFee > 0.004
+                    const hasTransferFee = transferFee > 0.004
+                    if (hasStamp && hasTransferFee) {
+                      return (
+                        <div className="mt-1 flex items-center justify-between gap-2">
+                          <span>Stamp + Fee</span>
+                          <span className="font-semibold text-neutral-950">
+                            Ƀ {formatBu(readyQuote.stampFee + transferFee)}
+                          </span>
+                        </div>
+                      )
+                    }
+                    return (
+                      <>
+                        {hasStamp ? (
+                          <div className="mt-1 flex items-center justify-between gap-2">
+                            <span>Stamp</span>
+                            <span className="font-semibold text-neutral-950">
+                              Ƀ {formatBu(readyQuote.stampFee)}
+                            </span>
+                          </div>
+                        ) : null}
+                        <div className="mt-1 flex items-center justify-between gap-2">
+                          <span>Fee</span>
+                          <span className="font-semibold text-neutral-950">
+                            {hasTransferFee ? `Ƀ ${formatBu(transferFee)}` : 'Free today'}
+                          </span>
+                        </div>
+                      </>
+                    )
+                  })()}
+                  {readyQuote.freeQuotaApplied && readyQuote.paystackFee + readyQuote.platformFee <= 0.004 ? (
+                    <p className="mt-1 text-[11px] text-neutral-500">
+                      Within your ₦20,000 free send volume today.
+                    </p>
+                  ) : null}
                   <div className="mt-1 flex items-center justify-between gap-2">
                     <span>You pay</span>
                     <span className="font-semibold text-neutral-950">Ƀ {formatBu(readyQuote.totalDebitBu)}</span>
