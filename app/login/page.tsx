@@ -212,6 +212,13 @@ export default function LoginPage() {
       if (json.status) {
         rememberPhone(phone)
         markAppUnlocked()
+        if (mode === 'signup' && referralCode.trim()) {
+          try {
+            window.sessionStorage.removeItem('bu_referral_code')
+          } catch {
+            // ignore
+          }
+        }
         // After a successful PIN login on a capable device, refresh stored face credentials
         // when face unlock is already preferred — never blocks sign-in if this fails.
         if (mode === 'login' && isFaceUnlockPreferred()) {

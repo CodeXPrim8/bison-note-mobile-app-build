@@ -165,6 +165,9 @@ export function historyLabel(input: {
   if (/^stamp$/i.test(desc)) return 'Stamp'
   if (/^fee$/i.test(desc)) return 'Fee'
   if (/^fee refunded$/i.test(desc)) return 'Fee refunded'
+  if (type === 'referral_bonus' || /^referral bonus/i.test(desc)) {
+    return desc && !/^referral bonus$/i.test(desc) ? desc : 'Referral bonus'
+  }
   if (/^auto reverse/i.test(desc)) return desc.replace(/^auto reverse\s*·\s*/i, 'Refund · ') || 'Refund'
   if (/^airtime /i.test(desc)) return desc
   if (/^data /i.test(desc)) return desc

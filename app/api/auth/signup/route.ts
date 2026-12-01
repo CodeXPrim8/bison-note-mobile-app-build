@@ -177,8 +177,18 @@ export async function POST(request: Request) {
         }
       }
 
+      const liveId = live.ok ? live.userId : createdUser.id
+      try {
+        await ensureReferralCode(admin, liveId)
+        if (body.referral_code?.trim()) {
+          await applyReferralCode(admin, liveId, body.referral_code)
+        }
+      } catch (referralError) {
+        console.error('signup referral apply failed', referralError)
+      }
+
       const session = {
-        id: live.ok ? live.userId : createdUser.id,
+        id: liveId,
         email: ticketEmail,
         display_name: body.display_name,
         phone: body.phone,
@@ -263,9 +273,11 @@ export async function POST(request: Request) {
 
       const liveId = live.ok ? live.userId : createdUser.id
       try {
-        await ensureReferralCode(db, liveId)
+        // Prefer service-role client so RLS on referral tables cannot drop the invite link.
+        const referralDb = admin ?? db
+        await ensureReferralCode(referralDb, liveId)
         if (body.referral_code?.trim()) {
-          await applyReferralCode(db, liveId, body.referral_code)
+          await applyReferralCode(referralDb, liveId, body.referral_code)
         }
       } catch (referralError) {
         // Account stays valid even if referral bonus cannot be applied.

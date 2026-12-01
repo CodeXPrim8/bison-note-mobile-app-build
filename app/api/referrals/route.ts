@@ -5,7 +5,13 @@ import { readBuSession } from '@/lib/auth/bu-session'
 import { resolveLiveCelebrantId } from '@/lib/events/live'
 import { tryCreateAdminClient } from '@/lib/supabase/admin'
 import { createDataClient } from '@/lib/supabase/data'
-import { applyReferralCode, ensureReferralCode, getReferralStats, normalizeCode } from '@/lib/referrals'
+import {
+  applyReferralCode,
+  ensureReferralCode,
+  getReferralStats,
+  normalizeCode,
+  settlePendingForReferrer,
+} from '@/lib/referrals'
 
 const claimSchema = z.object({
   code: z.string().min(4).max(24),
@@ -28,6 +34,8 @@ export async function GET() {
     const userId = await liveUserId()
     const db = tryCreateAdminClient() ?? createDataClient()
     await ensureReferralCode(db, userId)
+    // Backfill rewards if a friend already qualified but payout was missed.
+    await settlePendingForReferrer(db, userId).catch(() => 0)
     const stats = await getReferralStats(db, userId)
     return successResponse(stats)
   } catch (error) {
@@ -46,7 +54,7 @@ export async function POST(request: Request) {
     const stats = await getReferralStats(db, userId)
     return successResponse(
       { ...stats, applied: result },
-      'Referral applied. Your friend earns Ƀ1,000 after you fund or spend Ƀ3,000.',
+      'Invite linked. Your referrer earns Ƀ1,000 after you fund or spend Ƀ3,000.',
     )
   } catch (error) {
     return handleRouteError(error)

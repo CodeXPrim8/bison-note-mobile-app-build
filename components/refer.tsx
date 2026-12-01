@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Image from 'next/image'
 import { Check, Copy, Link2, Users } from 'lucide-react'
 import { formatBu } from '@/lib/bu-rate'
 import { formatEventDateTime } from '@/lib/datetime'
-import { REFERRAL_QUALIFY_BU, REFERRAL_REWARD_BU } from '@/lib/referrals-shared'
+import { REFERRAL_QUALIFY_BU, REFERRAL_REWARD_BU, normalizeReferralCode } from '@/lib/referrals-shared'
 
 type ReferralStats = {
   code: string
@@ -14,13 +14,45 @@ type ReferralStats = {
   earned_bu: number
   referral_count: number
   already_referred: boolean
-  referrals: Array<{ id: string; reward_bu: number; status: string; created_at: string }>
+  referrals: Array<{
+    id: string
+    reward_bu: number
+    status: string
+    created_at: string
+    friend_label?: string
+  }>
+}
+
+function readPendingInviteCode() {
+  if (typeof window === 'undefined') return ''
+  const params = new URLSearchParams(window.location.search)
+  const fromQuery = normalizeReferralCode(String(params.get('ref') || ''))
+  if (fromQuery) return fromQuery
+  return normalizeReferralCode(String(window.sessionStorage.getItem('bu_referral_code') || ''))
+}
+
+function clearPendingInviteCode() {
+  try {
+    window.sessionStorage.removeItem('bu_referral_code')
+  } catch {
+    // ignore
+  }
+  if (typeof window === 'undefined') return
+  const url = new URL(window.location.href)
+  if (url.searchParams.has('ref')) {
+    url.searchParams.delete('ref')
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
+  }
 }
 
 export default function Refer() {
   const [stats, setStats] = useState<ReferralStats | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const [messageOk, setMessageOk] = useState(false)
   const [copied, setCopied] = useState<'code' | 'link' | null>(null)
+  const [claimCode, setClaimCode] = useState('')
+  const [claimBusy, setClaimBusy] = useState(false)
+  const [autoClaimed, setAutoClaimed] = useState(false)
 
   const shareLink = useMemo(() => {
     if (!stats?.code) return ''
@@ -28,18 +60,116 @@ export default function Refer() {
     return `${window.location.origin}/r/${stats.code}`
   }, [stats?.code, stats?.link_path])
 
-  useEffect(() => {
-    fetch('/api/referrals', { credentials: 'include', cache: 'no-store' })
-      .then(async (res) => {
+  const loadStats = useCallback(async () => {
+    const res = await fetch('/api/referrals', { credentials: 'include', cache: 'no-store' })
+    const json = await res.json()
+    if (!json.status) {
+      setMessageOk(false)
+      setMessage(json.message || 'Could not load referrals')
+      return null
+    }
+    const next = json.data as ReferralStats
+    setStats(next)
+    return next
+  }, [])
+
+  const claimInvite = useCallback(
+    async (raw: string, opts?: { silent?: boolean }) => {
+      const code = normalizeReferralCode(raw)
+      if (!code) return false
+      setClaimBusy(true)
+      if (!opts?.silent) {
+        setMessage(null)
+        setMessageOk(false)
+      }
+      try {
+        const res = await fetch('/api/referrals', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code }),
+        })
         const json = await res.json()
         if (!json.status) {
-          setMessage(json.message || 'Could not load referrals')
+          // Already linked is fine for deep-link open.
+          if (json.code === 'REFERRAL_USED' || /already/i.test(String(json.message || ''))) {
+            clearPendingInviteCode()
+            await loadStats()
+            if (!opts?.silent) {
+              setMessageOk(true)
+              setMessage('This account already has a referral linked.')
+            }
+            return true
+          }
+          if (!opts?.silent) {
+            setMessageOk(false)
+            setMessage(json.message || 'Could not apply that code')
+          }
+          return false
+        }
+        clearPendingInviteCode()
+        setClaimCode('')
+        if (json.data) setStats(json.data as ReferralStats)
+        else await loadStats()
+        setMessageOk(true)
+        setMessage(json.message || 'Invite linked.')
+        return true
+      } catch {
+        if (!opts?.silent) {
+          setMessageOk(false)
+          setMessage('Could not apply that code')
+        }
+        return false
+      } finally {
+        setClaimBusy(false)
+      }
+    },
+    [loadStats],
+  )
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const next = await loadStats()
+        if (cancelled || !next) return
+        const pending = readPendingInviteCode()
+        if (!pending || next.already_referred || autoClaimed) return
+        if (normalizeReferralCode(pending) === normalizeReferralCode(next.code)) {
+          clearPendingInviteCode()
           return
         }
-        setStats(json.data as ReferralStats)
-      })
-      .catch(() => setMessage('Could not load referrals'))
-  }, [])
+        setAutoClaimed(true)
+        setClaimCode(pending)
+        await claimInvite(pending, { silent: true })
+      } catch {
+        if (!cancelled) {
+          setMessageOk(false)
+          setMessage('Could not load referrals')
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [autoClaimed, claimInvite, loadStats])
+
+  useEffect(() => {
+    const refresh = () => {
+      void loadStats().catch(() => undefined)
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', onVisible)
+    const timer = window.setInterval(refresh, 20000)
+    return () => {
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.clearInterval(timer)
+    }
+  }, [loadStats])
 
   async function copy(kind: 'code' | 'link') {
     const value = kind === 'code' ? stats?.code : shareLink
@@ -183,7 +313,38 @@ export default function Refer() {
         </div>
       </div>
 
-      {message ? <p className="text-sm text-destructive">{message}</p> : null}
+      {stats && !stats.already_referred ? (
+        <div className="bu-glass space-y-3 rounded-[26px] p-4">
+          <h2 className="text-sm font-semibold">Have a friend’s code?</h2>
+          <p className="text-xs text-muted-foreground">
+            Enter it once. After you fund or spend Ƀ{formatBu(REFERRAL_QUALIFY_BU)}, they earn Ƀ
+            {formatBu(REFERRAL_REWARD_BU)}.
+          </p>
+          <div className="flex gap-2">
+            <input
+              value={claimCode}
+              onChange={(e) => setClaimCode(normalizeReferralCode(e.target.value))}
+              placeholder="e.g. BU18B36036"
+              className="bu-glass-soft min-w-0 flex-1 rounded-2xl px-3 py-2.5 font-mono text-sm uppercase outline-none"
+              maxLength={12}
+              autoCapitalize="characters"
+            />
+            <button
+              type="button"
+              disabled={claimBusy || claimCode.length < 4}
+              onClick={() => void claimInvite(claimCode)}
+              className="bu-press rounded-2xl px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+              style={copyBtnStyle}
+            >
+              {claimBusy ? '…' : 'Apply'}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {message ? (
+        <p className={`text-sm ${messageOk ? 'text-emerald-700' : 'text-destructive'}`}>{message}</p>
+      ) : null}
 
       <div className="space-y-2">
         <h3 className="text-sm font-semibold">Recent referrals</h3>
@@ -197,13 +358,13 @@ export default function Refer() {
             return (
               <div key={row.id} className="bu-glass-soft flex items-center justify-between rounded-2xl px-3 py-2.5">
                 <div>
-                  <p className="text-sm font-semibold">+Ƀ {formatBu(row.reward_bu)}</p>
+                  <p className="text-sm font-semibold">{row.friend_label || 'Friend'}</p>
                   <p className="text-xs text-muted-foreground">
                     {paid
-                      ? row.created_at
-                        ? formatEventDateTime(row.created_at)
-                        : 'Paid'
-                      : `Waiting for friend to fund/spend Ƀ${formatBu(REFERRAL_QUALIFY_BU)}`}
+                      ? `+Ƀ ${formatBu(row.reward_bu)} · ${
+                          row.created_at ? formatEventDateTime(row.created_at) : 'Paid'
+                        }`
+                      : `Joined · waiting for Ƀ${formatBu(REFERRAL_QUALIFY_BU)} fund/spend`}
                   </p>
                 </div>
                 <span

@@ -45,31 +45,60 @@ export async function findReferrerByCode(db: SupabaseClient, rawCode: string) {
 
 export async function getReferralStats(db: SupabaseClient, userId: string) {
   const code = await ensureReferralCode(db, userId)
-  const list = await db
-    .from('bu_referrals')
-    .select('id, referee_id, reward_bu, status, created_at, code')
-    .eq('referrer_id', userId)
-    .order('created_at', { ascending: false })
-    .limit(50)
+  const [list, countRes, paidRes, alreadyReferred] = await Promise.all([
+    db
+      .from('bu_referrals')
+      .select('id, referee_id, reward_bu, status, created_at, code')
+      .eq('referrer_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(50),
+    db
+      .from('bu_referrals')
+      .select('id', { count: 'exact', head: true })
+      .eq('referrer_id', userId),
+    db.from('bu_referrals').select('reward_bu').eq('referrer_id', userId).eq('status', 'paid'),
+    db.from('bu_referrals').select('id').eq('referee_id', userId).maybeSingle(),
+  ])
   const rows = (list.data ?? []) as Array<Record<string, unknown>>
-  const earnedBu = rows
-    .filter((row) => String(row.status ?? '') === 'paid')
-    .reduce((sum, row) => sum + Number(row.reward_bu ?? 0), 0)
-  const alreadyReferred = await db.from('bu_referrals').select('id').eq('referee_id', userId).maybeSingle()
+  const earnedBu = ((paidRes.data ?? []) as Array<Record<string, unknown>>).reduce(
+    (sum, row) => sum + Number(row.reward_bu ?? 0),
+    0,
+  )
+  const refereeIds = rows
+    .map((row) => String(row.referee_id ?? ''))
+    .filter(Boolean)
+  const nameById = new Map<string, string>()
+  if (refereeIds.length) {
+    const profiles = await db
+      .from('profiles')
+      .select('id, display_name, phone')
+      .in('id', refereeIds)
+    for (const row of (profiles.data ?? []) as Array<Record<string, unknown>>) {
+      const id = String(row.id ?? '')
+      const name = String(row.display_name ?? '').trim()
+      const phone = String(row.phone ?? '').trim()
+      if (!id) continue
+      nameById.set(id, name || (phone ? `Friend ···${phone.slice(-4)}` : 'Friend'))
+    }
+  }
   return {
     code,
     link_path: `/r/${code}`,
     reward_bu: REFERRAL_REWARD_BU,
     qualify_bu: REFERRAL_QUALIFY_BU,
     earned_bu: earnedBu,
-    referral_count: rows.length,
+    referral_count: countRes.count ?? rows.length,
     already_referred: Boolean(alreadyReferred.data?.id),
-    referrals: rows.map((row) => ({
-      id: String(row.id),
-      reward_bu: Number(row.reward_bu ?? 0),
-      status: String(row.status ?? 'pending'),
-      created_at: String(row.created_at ?? ''),
-    })),
+    referrals: rows.map((row) => {
+      const refereeId = String(row.referee_id ?? '')
+      return {
+        id: String(row.id),
+        reward_bu: Number(row.reward_bu ?? 0),
+        status: String(row.status ?? 'pending'),
+        created_at: String(row.created_at ?? ''),
+        friend_label: nameById.get(refereeId) || 'Friend',
+      }
+    }),
   }
 }
 
@@ -78,7 +107,8 @@ async function refereeActivityBu(db: SupabaseClient, refereeId: string) {
     .from('bu_wallet_ledger')
     .select('naira, direction, type, metadata')
     .eq('user_id', refereeId)
-    .limit(400)
+    .order('created_at', { ascending: false })
+    .limit(1000)
 
   if (!ledger.error && ledger.data) {
     let fundedBu = 0
@@ -229,4 +259,23 @@ export async function applyReferralCode(db: SupabaseClient, refereeId: string, r
   await maybeSettleReferralReward(db, refereeId).catch(() => null)
 
   return { code: referrer.code, reward_bu: rewardBu, status: 'pending' as const, qualify_bu: REFERRAL_QUALIFY_BU }
+}
+
+/** Re-check pending invitees for a referrer (backfill if wallet settle was missed). */
+export async function settlePendingForReferrer(db: SupabaseClient, referrerId: string) {
+  const pending = await db
+    .from('bu_referrals')
+    .select('referee_id')
+    .eq('referrer_id', referrerId)
+    .eq('status', 'pending')
+    .order('created_at', { ascending: true })
+    .limit(25)
+  let paid = 0
+  for (const row of (pending.data ?? []) as Array<Record<string, unknown>>) {
+    const refereeId = String(row.referee_id ?? '')
+    if (!refereeId) continue
+    const result = await maybeSettleReferralReward(db, refereeId).catch(() => null)
+    if (result) paid += 1
+  }
+  return paid
 }

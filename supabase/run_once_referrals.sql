@@ -24,3 +24,18 @@ alter table public.bu_referrals enable row level security;
 
 -- Existing installs: new referrals stay pending until friend funds/spends Ƀ3,000.
 alter table public.bu_referrals alter column status set default 'pending';
+
+drop policy if exists bu_referral_codes_select_own on public.bu_referral_codes;
+create policy bu_referral_codes_select_own
+  on public.bu_referral_codes
+  for select
+  using (auth.uid() = user_id);
+
+drop policy if exists bu_referrals_select_as_referrer on public.bu_referrals;
+create policy bu_referrals_select_as_referrer
+  on public.bu_referrals
+  for select
+  using (auth.uid() = referrer_id or auth.uid() = referee_id);
+
+grant select on public.bu_referral_codes to authenticated;
+grant select on public.bu_referrals to authenticated;
