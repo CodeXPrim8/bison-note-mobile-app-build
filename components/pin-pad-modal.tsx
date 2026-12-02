@@ -20,6 +20,7 @@ import {
   type BiometricAvailability,
 } from '@/lib/auth/biometric'
 import { pickPinSecurityTip, type PinTipIcon, type PinTipKind } from '@/lib/auth/pin-tips'
+import { BankLogo } from '@/components/bank-logo'
 import { SeasonAtmosphere } from '@/components/season/season-atmosphere'
 import {
   resolveSeasonalGreeting,
@@ -39,10 +40,42 @@ function TipIcon({ name }: { name: PinTipIcon }) {
   return <AlertTriangle className={className} />
 }
 
+export type PinTransactionDetails = {
+  amount: string
+  amountHint?: string
+  recipient: string
+  destination?: string
+  note?: string
+  bankCode?: string
+  bankName?: string
+  accountNumber?: string
+  handle?: string
+}
+
+function prettyPersonName(raw: string) {
+  const value = raw.trim()
+  if (!value) return value
+  const letters = value.replace(/[^A-Za-z]/g, '')
+  if (letters && (letters === letters.toUpperCase() || letters === letters.toLowerCase())) {
+    return value
+      .toLowerCase()
+      .replace(/\b([a-z])/g, (char) => char.toUpperCase())
+  }
+  return value
+}
+
+function formatAccountReview(account?: string) {
+  const digits = String(account || '').replace(/\D/g, '')
+  if (digits.length === 10) return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`
+  if (digits.length > 0) return digits
+  return account?.trim() || ''
+}
+
 export function PinPadModal({
   open,
   title,
   subtitle = '',
+  details,
   tipKind = 'transaction',
   busy = false,
   error = null,
@@ -55,7 +88,9 @@ export function PinPadModal({
   /** Optional small label under the brand (defaults from tipKind). */
   title?: string
   subtitle?: string
-  /** Unlock tips for app lock; transaction tips for sends / pays. */
+  /** Transfer recap — shown instead of login greeting / security tips. */
+  details?: PinTransactionDetails | null
+  /** Unlock tips for app lock; transaction recap for sends / pays. */
   tipKind?: PinTipKind
   busy?: boolean
   error?: string | null
@@ -82,6 +117,7 @@ export function PinPadModal({
   const tip = useMemo(() => pickPinSecurityTip(tipKind, tipSalt || 1), [tipKind, tipSalt])
   const heading =
     title || (tipKind === 'unlock' ? 'Unlock Ƀucks' : 'Confirm with PIN')
+  const isUnlock = tipKind === 'unlock'
   const slogan = useMemo(
     () => seasonalSlogan(greeting, new Date(), sloganOffset),
     [greeting, sloganOffset],
@@ -115,7 +151,7 @@ export function PinPadModal({
   }, [open, biometric])
 
   useEffect(() => {
-    if (!open) return
+    if (!open || !isUnlock) return
     const id = window.setInterval(() => {
       setSloganFade(false)
       window.setTimeout(() => {
@@ -124,7 +160,7 @@ export function PinPadModal({
       }, 260)
     }, 3400)
     return () => window.clearInterval(id)
-  }, [open, greeting.id])
+  }, [open, greeting.id, isUnlock])
 
   useEffect(() => {
     if (!error) return
@@ -204,9 +240,11 @@ export function PinPadModal({
       />
 
       <div className="bu-pin-sheet relative z-10 flex h-dvh max-h-dvh w-full max-w-md flex-col overflow-hidden shadow-[0_0_0_1px_rgba(255,255,255,0.06)]">
-        {/* Seasonal top stage */}
+        {/* Seasonal top stage — transaction recap takes most of the sheet */}
         <div
-          className="relative flex min-h-0 flex-[0.95] flex-col overflow-hidden text-white"
+          className={`relative flex min-h-0 flex-col overflow-hidden text-white ${
+            isUnlock ? 'flex-[0.95]' : 'flex-[1.55]'
+          }`}
           style={{
             background: `linear-gradient(165deg, ${greeting.panelFrom} 0%, #0b1733 52%, #07101f 100%)`,
           }}
@@ -275,63 +313,144 @@ export function PinPadModal({
               {heading}
             </p>
 
-            {/* Seasonal greeting chip */}
-            <div
-              className="mx-auto mt-3 w-full max-w-[17.5rem] overflow-hidden rounded-2xl border px-3 py-2.5 shadow-[0_10px_30px_rgba(0,0,0,0.22)]"
-              style={{
-                borderColor: `color-mix(in oklab, ${greeting.accent} 40%, transparent)`,
-                background: 'rgba(7,16,31,0.55)',
-                backdropFilter: 'blur(10px)',
-              }}
-            >
-              <p
-                className="text-[9px] font-semibold uppercase tracking-[0.18em]"
-                style={{ color: greeting.accentSoft }}
-              >
-                {greeting.eyebrow}
-              </p>
-              <p className="mt-0.5 text-[13px] font-semibold leading-snug text-white">{greeting.headline}</p>
-              <p className="mt-0.5 text-[11px] leading-snug text-white/70">{greeting.greeting}</p>
-              <p
-                className="mt-1.5 text-[11px] font-medium leading-snug transition-opacity duration-300"
-                style={{ color: greeting.accentSoft, opacity: sloganFade ? 1 : 0 }}
-              >
-                {slogan}
-              </p>
-            </div>
+            {isUnlock ? (
+              <>
+                <div
+                  className="mx-auto mt-3 w-full max-w-[17.5rem] overflow-hidden rounded-2xl border px-3 py-2.5 shadow-[0_10px_30px_rgba(0,0,0,0.22)]"
+                  style={{
+                    borderColor: `color-mix(in oklab, ${greeting.accent} 40%, transparent)`,
+                    background: 'rgba(7,16,31,0.55)',
+                    backdropFilter: 'blur(10px)',
+                  }}
+                >
+                  <p
+                    className="text-[9px] font-semibold uppercase tracking-[0.18em]"
+                    style={{ color: greeting.accentSoft }}
+                  >
+                    {greeting.eyebrow}
+                  </p>
+                  <p className="mt-0.5 text-[13px] font-semibold leading-snug text-white">{greeting.headline}</p>
+                  <p className="mt-0.5 text-[11px] leading-snug text-white/70">{greeting.greeting}</p>
+                  <p
+                    className="mt-1.5 text-[11px] font-medium leading-snug transition-opacity duration-300"
+                    style={{ color: greeting.accentSoft, opacity: sloganFade ? 1 : 0 }}
+                  >
+                    {slogan}
+                  </p>
+                </div>
 
-            {/* Security tip widget — Bucks mist glass card */}
-            <div className="mt-auto flex justify-center pb-1 pt-3">
-              <div
-                className="w-full max-w-[19rem] rounded-2xl border px-3.5 py-3 shadow-[0_14px_36px_rgba(7,16,31,0.35)]"
-                style={{
-                  borderColor: 'rgba(201,200,234,0.35)',
-                  background:
-                    'linear-gradient(165deg, rgba(244,247,255,0.96), rgba(224,223,245,0.92))',
-                }}
-              >
-                <div className="flex items-start gap-2.5">
-                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#2f7bff]/20 text-[#0b1733]">
-                    <TipIcon name={tip.icon} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#2f7bff]">
-                      Security tip
-                    </p>
-                    <p className="mt-1 text-[12.5px] font-medium leading-snug text-[#0b1733]">{tip.text}</p>
-                    {subtitle ? (
-                      <p className="mt-1.5 text-[11px] leading-snug text-[#0b1733]/55">{subtitle}</p>
-                    ) : null}
+                <div className="mt-auto flex justify-center pb-1 pt-3">
+                  <div
+                    className="w-full max-w-[19rem] rounded-2xl border px-3.5 py-3 shadow-[0_14px_36px_rgba(7,16,31,0.35)]"
+                    style={{
+                      borderColor: 'rgba(201,200,234,0.35)',
+                      background:
+                        'linear-gradient(165deg, rgba(244,247,255,0.96), rgba(224,223,245,0.92))',
+                    }}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#2f7bff]/20 text-[#0b1733]">
+                        <TipIcon name={tip.icon} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#2f7bff]">
+                          Security tip
+                        </p>
+                        <p className="mt-1 text-[12.5px] font-medium leading-snug text-[#0b1733]">{tip.text}</p>
+                        {subtitle ? (
+                          <p className="mt-1.5 text-[11px] leading-snug text-[#0b1733]/55">{subtitle}</p>
+                        ) : null}
+                      </div>
+                    </div>
                   </div>
                 </div>
+              </>
+            ) : (
+              <div className="mt-4 flex min-h-0 flex-1 flex-col pb-1">
+                <div
+                  className="flex min-h-0 flex-1 flex-col rounded-[28px] border px-4 py-4 shadow-[0_18px_48px_rgba(7,16,31,0.32)] sm:px-5 sm:py-5"
+                  style={{
+                    borderColor: 'rgba(244,247,255,0.55)',
+                    background:
+                      'linear-gradient(180deg, rgba(255,255,255,0.97) 0%, rgba(232,231,247,0.95) 100%)',
+                  }}
+                >
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#2f7bff]">
+                    Review receiver
+                  </p>
+
+                  <div className="mt-3 rounded-[22px] bg-[#07101f] p-4 text-white shadow-[0_16px_32px_rgba(7,16,31,0.28)]">
+                    <div className="flex items-start gap-3">
+                      {details?.bankCode || details?.bankName ? (
+                        <BankLogo
+                          bankCode={details.bankCode}
+                          bankName={details.bankName}
+                          className="h-12 w-12"
+                        />
+                      ) : (
+                        <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#2f7bff] text-lg font-semibold text-white">
+                          {(details?.recipient || 'B').trim().charAt(0).toUpperCase()}
+                        </span>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[1.2rem] font-semibold leading-tight tracking-tight">
+                          {prettyPersonName(details?.recipient || subtitle || 'Receiver')}
+                        </p>
+                        {details?.handle ? (
+                          <p className="mt-0.5 truncate text-[13px] text-white/70">@{details.handle.replace(/^@/, '')}</p>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <div className="rounded-2xl bg-white/10 px-3 py-2.5">
+                        <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#22e0ff]/80">
+                          {details?.bankName || details?.destination ? 'Bank' : 'Via'}
+                        </p>
+                        <p className="mt-1 truncate text-[13px] font-semibold leading-snug text-white">
+                          {details?.bankName || details?.destination || 'Ƀucks'}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl bg-white/10 px-3 py-2.5">
+                        <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#22e0ff]/80">
+                          Account
+                        </p>
+                        <p className="mt-1 font-mono text-[15px] font-semibold tracking-wide text-white">
+                          {formatAccountReview(details?.accountNumber) || details?.handle || 'Wallet'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="my-auto py-4">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#0b1733]/40">
+                      Amount
+                    </p>
+                    {details?.amount ? (
+                      <p className="mt-1 text-[2.4rem] font-bold leading-[1.05] tracking-tight text-[#07101f]">
+                        {details.amount}
+                      </p>
+                    ) : null}
+                    {details?.amountHint ? (
+                      <p className="mt-2 text-[14px] font-medium text-[#0b1733]/60">{details.amountHint}</p>
+                    ) : null}
+                    {details?.note ? (
+                      <p className="mt-3 line-clamp-2 text-[13px] leading-snug text-[#0b1733]/50">{details.note}</p>
+                    ) : null}
+                  </div>
+
+                  <p className="text-[12px] font-medium text-[#0b1733]/42">Enter PIN below to confirm.</p>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
 
         {/* Bottom keypad — Midnight Mist sheet (Bucks theme) */}
         <div
-          className="relative flex min-h-0 flex-[1.15] flex-col rounded-t-[28px] px-4 pb-[max(0.85rem,env(safe-area-inset-bottom))] pt-5 text-[#0b1733] shadow-[0_-12px_40px_rgba(7,16,31,0.35)] sm:rounded-t-[32px] sm:px-5 sm:pt-6"
+          className={`relative flex min-h-0 flex-col rounded-t-[28px] px-4 pb-[max(0.85rem,env(safe-area-inset-bottom))] pt-5 text-[#0b1733] shadow-[0_-12px_40px_rgba(7,16,31,0.35)] sm:rounded-t-[32px] sm:px-5 sm:pt-6 ${
+            isUnlock ? 'flex-[1.15]' : 'flex-[1]'
+          }`}
           style={{
             background:
               'linear-gradient(180deg, #f4f7ff 0%, #e8e7f7 48%, #f4f7ff 100%)',

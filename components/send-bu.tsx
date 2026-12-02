@@ -1456,7 +1456,27 @@ export default function SendBU({
       <PinPadModal
         open={pinOpen}
         tipKind="transaction"
-        title="Confirm send"
+        title={pinAction === 'tip' ? 'Confirm tip' : 'Confirm send'}
+        details={
+          pinAction === 'tip' && scannedQRData
+            ? {
+                recipient: scannedQRData.username,
+                destination: 'Tip',
+                handle: scannedQRData.username,
+                amount: `Ƀ ${formatBu(Number(tipAmount) || 0)}`,
+                amountHint: `₦${formatNairaPlain(nairaFromBu(Number(tipAmount) || 0))}`,
+              }
+            : selectedUser
+              ? {
+                  recipient: selectedUser.fullName,
+                  destination: 'Ƀucks wallet',
+                  handle: selectedUser.username,
+                  amount: `Ƀ ${formatBu(Number(transferForm.amount) || 0)}`,
+                  amountHint: `₦${formatNairaPlain(nairaFromBu(Number(transferForm.amount) || 0))}`,
+                  note: transferForm.message.trim() || undefined,
+                }
+              : null
+        }
         busy={busy}
         error={pinError}
         onClose={() => {

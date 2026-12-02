@@ -250,6 +250,16 @@ export default function PosPay({
         open={pinOpen}
         tipKind="transaction"
         title="Confirm POS payment"
+        details={
+          target && quote
+            ? {
+                recipient: target.label,
+                destination: target.mode === 'event' ? 'Event POS' : 'Business POS',
+                amount: `Ƀ ${formatBu(quote.bu)}`,
+                amountHint: `You pay Ƀ ${formatBu(quote.totalDebitBu)}`,
+              }
+            : null
+        }
         error={pinError}
         busy={busy}
         onClose={() => setPinOpen(false)}

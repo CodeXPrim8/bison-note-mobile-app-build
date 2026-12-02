@@ -1053,6 +1053,20 @@ export default function Redemption({
         open={pinOpen}
         tipKind="transaction"
         title="Confirm send to bank"
+        details={
+          readyQuote
+            ? {
+                recipient: form.accountName.trim() || 'Bank account',
+                destination: bank?.name || 'Bank',
+                bankCode: form.bankCode,
+                bankName: bank?.name,
+                accountNumber: form.accountNumber,
+                amount: `₦${formatNairaPlain(readyQuote.bankNaira)}`,
+                amountHint: `You pay Ƀ ${formatBu(readyQuote.totalDebitBu)}`,
+                note: form.remark.trim() || undefined,
+              }
+            : null
+        }
         busy={busy}
         error={pinError}
         onClose={() => {

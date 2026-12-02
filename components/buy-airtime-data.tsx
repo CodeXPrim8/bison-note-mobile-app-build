@@ -317,11 +317,14 @@ export default function BuyAirtimeData({
         open={pinOpen}
         tipKind="transaction"
         title="Confirm purchase"
-        subtitle={
-          selected
-            ? `${selected.label} to ${phone}`
-            : `₦${customNaira.toLocaleString('en-NG')} airtime to ${phone}`
-        }
+        details={{
+          recipient: phone || 'Mobile number',
+          destination: selected
+            ? `${String(selected.network ?? network ?? '').toUpperCase()} · ${selected.label}`
+            : String(network ?? title).toUpperCase(),
+          amount: `₦${(selected?.naira ?? customNaira).toLocaleString('en-NG')}`,
+          amountHint: `${formatBu(selected?.naira ?? customNaira)} ɃU · ${title}`,
+        }}
         busy={pinBusy}
         error={pinError}
         onClose={() => setPinOpen(false)}

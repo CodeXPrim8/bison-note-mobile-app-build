@@ -48,7 +48,18 @@ export default function PinPreviewPage() {
         open={open}
         tipKind={kind}
         title={kind === 'unlock' ? 'Unlock Ƀucks' : 'Confirm send'}
-        subtitle={kind === 'transaction' ? 'Example · Stephen Iwewezinem · Ƀ 500' : undefined}
+        details={
+          kind === 'transaction'
+            ? {
+                recipient: 'STEPHEN IWEWEZINEM',
+                bankName: 'OPay',
+                bankCode: '999992',
+                accountNumber: '8123454911',
+                amount: '₦100.00',
+                amountHint: 'You pay Ƀ 100',
+              }
+            : null
+        }
         biometric={false}
         forgotHref={kind === 'unlock' ? '/login?forgot=1' : null}
         onClose={() => setOpen(false)}
