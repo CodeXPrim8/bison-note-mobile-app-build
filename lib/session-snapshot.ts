@@ -6,6 +6,9 @@ const KEEP = new Set([
   'bu_face_session_unlocked',
   'bu_login_phone',
   'bu_referral_code',
+  // Recent receivers should survive snapshot wipes within the same tab session.
+  'bu_bank_recent_sends',
+  'bu_send_recent',
 ])
 
 function isPrivateAccountKey(key: string) {

@@ -30,6 +30,7 @@ import {
   friendlyBankSendFailureMessage,
   isBankSendMaintenanceError,
 } from '@/lib/wallet/bank-send-copy'
+import { bindAccountSnapshots, readSessionSnapshot, writeSessionSnapshot } from '@/lib/session-snapshot'
 
 interface WithdrawalRequest {
   id: string
@@ -43,6 +44,62 @@ interface WithdrawalRequest {
   label: string
   created_at: string
   paid_at: string | null
+}
+
+const RECENT_SENDS_LS_KEY = 'bu_bank_recent_sends'
+const RECENT_SENDS_SNAPSHOT = 'bu_bank_recent_sends'
+
+function normalizeWithdrawal(row: unknown): WithdrawalRequest | null {
+  if (!row || typeof row !== 'object') return null
+  const item = row as Record<string, unknown>
+  const id = String(item.id ?? '').trim()
+  const accountNumber = String(item.account_number ?? '').replace(/\D/g, '')
+  if (!id || accountNumber.length < 4) return null
+  return {
+    id,
+    bu: Number(item.bu ?? 0) || 0,
+    naira: Number(item.naira ?? 0) || 0,
+    bank_name: String(item.bank_name ?? 'Bank'),
+    bank_code: String(item.bank_code ?? '').trim() || undefined,
+    account_number: accountNumber,
+    account_name: String(item.account_name ?? accountNumber),
+    public_status: String(item.public_status ?? item.status ?? 'pending'),
+    label: String(item.label ?? item.public_status ?? 'Sent'),
+    created_at: String(item.created_at ?? ''),
+    paid_at: item.paid_at ? String(item.paid_at) : null,
+  }
+}
+
+function readRecentSendsCache(userId: string | null | undefined): WithdrawalRequest[] {
+  if (typeof window === 'undefined' || !userId) return []
+  const fromSession = readSessionSnapshot<{ withdrawals?: unknown[] }>(RECENT_SENDS_SNAPSHOT)
+  const sessionRows = Array.isArray(fromSession?.withdrawals)
+    ? fromSession.withdrawals.map(normalizeWithdrawal).filter((row): row is WithdrawalRequest => Boolean(row))
+    : []
+  if (sessionRows.length) return sessionRows
+  try {
+    const raw = window.localStorage.getItem(`${RECENT_SENDS_LS_KEY}:${userId}`)
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null
+    const list = Array.isArray(parsed)
+      ? parsed
+      : parsed && typeof parsed === 'object' && Array.isArray((parsed as { withdrawals?: unknown[] }).withdrawals)
+        ? (parsed as { withdrawals: unknown[] }).withdrawals
+        : []
+    return list.map(normalizeWithdrawal).filter((row): row is WithdrawalRequest => Boolean(row))
+  } catch {
+    return []
+  }
+}
+
+function writeRecentSendsCache(userId: string | null | undefined, rows: WithdrawalRequest[]) {
+  if (typeof window === 'undefined' || !userId) return
+  const next = rows.slice(0, 50)
+  writeSessionSnapshot(RECENT_SENDS_SNAPSHOT, { withdrawals: next })
+  try {
+    window.localStorage.setItem(`${RECENT_SENDS_LS_KEY}:${userId}`, JSON.stringify(next))
+  } catch {
+    // private mode / quota
+  }
 }
 
 type BankOption = { name: string; code: string }
@@ -229,26 +286,31 @@ export default function Redemption({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  async function loadHistory() {
+  async function loadHistory(opts?: { silent?: boolean; fullBanks?: boolean }) {
     if (!userId) {
       setWithdrawals([])
       return
     }
-    const res = await fetch('/api/wallet/withdraw', { credentials: 'include' })
+    const query = opts?.fullBanks ? '' : '?lite=1'
+    const res = await fetch(`/api/wallet/withdraw${query}`, { credentials: 'include', cache: 'no-store' })
     const json = await res.json()
     if (!json.status) {
-      setWithdrawals([])
+      if (!opts?.silent && !readRecentSendsCache(userId).length) setWithdrawals([])
       return
     }
-    setWithdrawals((json.data?.withdrawals ?? []) as WithdrawalRequest[])
+    const next = ((json.data?.withdrawals ?? []) as unknown[])
+      .map(normalizeWithdrawal)
+      .filter((row): row is WithdrawalRequest => Boolean(row))
+    setWithdrawals(next)
+    writeRecentSendsCache(userId, next)
     const maintenanceOn = Boolean(json.data?.bank_send_maintenance)
     setBankMaintenance(maintenanceOn)
     if (maintenanceOn) setMaintenanceOpen(true)
     if (Array.isArray(json.data?.banks) && json.data.banks.length) {
-      const next = json.data.banks as BankOption[]
-      setBanks(next)
+      const banksNext = json.data.banks as BankOption[]
+      setBanks(banksNext)
       setForm((current) =>
-        !current.bankCode || next.some((bank) => bank.code === current.bankCode)
+        !current.bankCode || banksNext.some((bank) => bank.code === current.bankCode)
           ? current
           : { ...current, bankCode: '' },
       )
@@ -256,12 +318,21 @@ export default function Redemption({
   }
 
   useEffect(() => {
+    bindAccountSnapshots(userId || null)
     setBeneficiaries(readBeneficiaries(userId))
+    const cached = readRecentSendsCache(userId)
+    if (cached.length) setWithdrawals(cached)
+    else if (!userId) setWithdrawals([])
   }, [userId])
 
   useEffect(() => {
-    loadHistory().catch(() => setWithdrawals([]))
+    if (!userId) return
+    // Paint from cache first; revalidate withdrawals fast (lite), then refresh bank list.
+    void loadHistory({ silent: true })
+      .then(() => loadHistory({ silent: true, fullBanks: true }))
+      .catch(() => undefined)
     void refreshWallet()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshWallet, userId])
 
   useEffect(() => {
@@ -385,7 +456,11 @@ export default function Redemption({
   }, [bank?.code, bank?.name, bankMenuOpen])
 
   const pastReceivers = useMemo(() => uniqueReceivers(withdrawals), [withdrawals])
-  const recentReceivers = pastReceivers.slice(0, 3)
+  // Prefer live history; fall back to saved beneficiaries so the strip is never blank after first use.
+  const recentReceivers = useMemo(() => {
+    if (pastReceivers.length) return pastReceivers.slice(0, 3)
+    return beneficiaries.slice(0, 3)
+  }, [pastReceivers, beneficiaries])
 
   const searchableReceivers = useMemo(() => {
     const map = new Map<string, BankReceiver>()
@@ -547,8 +622,26 @@ export default function Redemption({
         remark: '',
       })
       setSaveBeneficiary(false)
-      await loadHistory()
-      await refreshWallet()
+      const optimistic: WithdrawalRequest = {
+        id: String(row.id),
+        bu: Number(row.bu ?? readyQuote.bu) || 0,
+        naira: Number(row.bank_naira ?? row.naira ?? readyQuote.bankNaira) || 0,
+        bank_name: String(row.bank_name || bank?.name || 'Bank'),
+        bank_code: form.bankCode || String(row.bank_code || ''),
+        account_number: form.accountNumber.replace(/\D/g, '') || String(row.account_number || ''),
+        account_name: String(row.account_name || form.accountName.trim()),
+        public_status: String(row.public_status || 'pending'),
+        label: String(row.label || 'Sent'),
+        created_at: new Date().toISOString(),
+        paid_at: row.paid_at ? String(row.paid_at) : null,
+      }
+      setWithdrawals((prev) => {
+        const next = [optimistic, ...prev.filter((item) => item.id !== optimistic.id)]
+        writeRecentSendsCache(userId, next)
+        return next
+      })
+      void loadHistory({ silent: true })
+      void refreshWallet()
     } catch {
       setBusy(false)
       setPinOpen(false)
@@ -1005,6 +1098,7 @@ export default function Redemption({
             ) : recentReceivers.length === 0 ? (
               <div className="bu-glass-soft rounded-2xl px-6 py-8 text-center">
                 <p className="text-sm text-muted-foreground">No bank sends yet</p>
+                <p className="mt-1 text-xs text-muted-foreground">Your last receivers will show up here</p>
               </div>
             ) : (
               recentReceivers.map((receiver) => {

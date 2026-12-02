@@ -29,6 +29,7 @@ import { BuInvoiceActions, InvoiceVoucherCard } from '@/components/bu-invoice'
 import { PinPadModal } from '@/components/pin-pad-modal'
 import { invoiceNumberFromId, type BuInvoice } from '@/lib/invoice/document'
 import { historyBucket, walletDirection } from '@/lib/wallet/direction'
+import { bindAccountSnapshots, readSessionSnapshot, writeSessionSnapshot } from '@/lib/session-snapshot'
 
 interface UserProfile {
   id: string
@@ -74,6 +75,88 @@ function cleanPartyName(...values: unknown[]) {
 }
 
 const FAVORITES_KEY = 'bu_send_favorites'
+const RECENT_PEOPLE_LS = 'bu_send_recent'
+const RECENT_PEOPLE_SNAPSHOT = 'bu_send_recent'
+
+function readRecentTransfers(userId: string | null | undefined): BUTransfer[] {
+  if (typeof window === 'undefined' || !userId) return []
+  const fromSession = readSessionSnapshot<{ transfers?: BUTransfer[] }>(RECENT_PEOPLE_SNAPSHOT)
+  if (Array.isArray(fromSession?.transfers) && fromSession.transfers.length) return fromSession.transfers
+  try {
+    const raw = window.localStorage.getItem(`${RECENT_PEOPLE_LS}:${userId}`)
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null
+    if (Array.isArray(parsed)) return parsed as BUTransfer[]
+    if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { transfers?: unknown }).transfers)) {
+      return (parsed as { transfers: BUTransfer[] }).transfers
+    }
+  } catch {
+    // ignore
+  }
+  return []
+}
+
+function writeRecentTransfers(userId: string | null | undefined, rows: BUTransfer[]) {
+  if (typeof window === 'undefined' || !userId) return
+  const next = rows.slice(0, 40)
+  writeSessionSnapshot(RECENT_PEOPLE_SNAPSHOT, { transfers: next })
+  try {
+    window.localStorage.setItem(`${RECENT_PEOPLE_LS}:${userId}`, JSON.stringify(next))
+  } catch {
+    // ignore
+  }
+}
+
+function mapWalletRowsToTransfers(
+  txs: Array<Record<string, unknown>>,
+  fromName: string,
+): BUTransfer[] {
+  return txs
+    .filter((tx) => {
+      const type = String(tx.type ?? '')
+      const description = String(tx.description ?? '')
+      const direction =
+        tx.direction === 'credit' || tx.direction === 'debit'
+          ? tx.direction
+          : walletDirection({ type, description, metadata: tx.metadata })
+      return direction === 'debit' && historyBucket({ type, description }) === 'bu_transfer'
+    })
+    .map((tx) => {
+      const tip = String(tx.type ?? '') === 'tip' || /tip/i.test(String(tx.description ?? ''))
+      const meta =
+        tx.metadata && typeof tx.metadata === 'object' && !Array.isArray(tx.metadata)
+          ? (tx.metadata as Record<string, unknown>)
+          : {}
+      const party =
+        cleanPartyName(tx.counterparty, meta.to_name, tx.description, meta.description) ||
+        String(tx.counterparty ?? meta.to_name ?? '').trim()
+      const recipientId = String(meta.to ?? tx.counterpartyUserId ?? '').trim()
+      const amount = buFromNaira(Math.abs(Number(tx.amount ?? 0)))
+      const note = typeof tx.note === 'string' ? tx.note : ''
+      return {
+        id: String(tx.reference || tx.id),
+        recipientId: recipientId || undefined,
+        recipientUsername: party || String(meta.to_name ?? ''),
+        recipientName: party || 'Beneficiary',
+        amount,
+        message: note,
+        date: tx.created_at ? formatEventDateTime(String(tx.created_at)) : '',
+        status: 'completed' as const,
+        type: tip ? ('tip' as const) : ('transfer' as const),
+        invoice: {
+          number: invoiceNumberFromId(String(tx.reference || tx.id)),
+          issuedAt: String(tx.created_at || new Date().toISOString()),
+          kind: tip ? 'tip' : 'transfer',
+          fromName,
+          toName: party || 'Recipient',
+          toId: party || undefined,
+          amountBu: amount,
+          amountNaira: Math.abs(Number(tx.amount ?? 0)),
+          note: note || undefined,
+          status: 'Paid',
+        } satisfies BuInvoice,
+      }
+    })
+}
 
 function readFavorites(): SavedParty[] {
   if (typeof window === 'undefined') return []
@@ -150,68 +233,34 @@ export default function SendBU({
   }, [])
 
   useEffect(() => {
+    bindAccountSnapshots(userId || null)
     if (!userId) {
       setTransfers([])
       return
     }
-    fetch('/api/wallet?history=1&limit=40', { credentials: 'include', cache: 'no-store' })
+    const cached = readRecentTransfers(userId)
+    if (cached.length) setTransfers(cached)
+
+    let cancelled = false
+    fetch('/api/wallet?history=1&limit=40&lite=1', { credentials: 'include', cache: 'no-store' })
       .then(async (res) => {
         const json = await res.json()
+        if (cancelled) return
         if (!json.status) {
-          setTransfers([])
+          if (!cached.length) setTransfers([])
           return
         }
         const txs = (json.data?.transactions ?? []) as Array<Record<string, unknown>>
-        setTransfers(
-          txs
-            .filter((tx) => {
-              const type = String(tx.type ?? '')
-              const description = String(tx.description ?? '')
-              const direction =
-                tx.direction === 'credit' || tx.direction === 'debit'
-                  ? tx.direction
-                  : walletDirection({ type, description, metadata: tx.metadata })
-              return direction === 'debit' && historyBucket({ type, description }) === 'bu_transfer'
-            })
-            .map((tx) => {
-              const tip = String(tx.type ?? '') === 'tip' || /tip/i.test(String(tx.description ?? ''))
-              const meta =
-                tx.metadata && typeof tx.metadata === 'object' && !Array.isArray(tx.metadata)
-                  ? (tx.metadata as Record<string, unknown>)
-                  : {}
-              const party =
-                cleanPartyName(tx.counterparty, meta.to_name, tx.description, meta.description) ||
-                String(tx.counterparty ?? meta.to_name ?? '').trim()
-              const recipientId = String(meta.to ?? tx.counterpartyUserId ?? '').trim()
-              const amount = buFromNaira(Math.abs(Number(tx.amount ?? 0)))
-              const note = typeof tx.note === 'string' ? tx.note : ''
-              return {
-                id: String(tx.reference || tx.id),
-                recipientId: recipientId || undefined,
-                recipientUsername: party || String(meta.to_name ?? ''),
-                recipientName: party || 'Beneficiary',
-                amount,
-                message: note,
-                date: tx.created_at ? formatEventDateTime(String(tx.created_at)) : '',
-                status: 'completed' as const,
-                type: tip ? ('tip' as const) : ('transfer' as const),
-                invoice: {
-                  number: invoiceNumberFromId(String(tx.reference || tx.id)),
-                  issuedAt: String(tx.created_at || new Date().toISOString()),
-                  kind: tip ? 'tip' : 'transfer',
-                  fromName: displayName || 'You',
-                  toName: party || 'Recipient',
-                  toId: party || undefined,
-                  amountBu: amount,
-                  amountNaira: Math.abs(Number(tx.amount ?? 0)),
-                  note: note || undefined,
-                  status: 'Paid',
-                } satisfies BuInvoice,
-              }
-            }),
-        )
+        const next = mapWalletRowsToTransfers(txs, displayName || 'You')
+        setTransfers(next)
+        writeRecentTransfers(userId, next)
       })
-      .catch(() => setTransfers([]))
+      .catch(() => {
+        if (!cancelled && !cached.length) setTransfers([])
+      })
+    return () => {
+      cancelled = true
+    }
   }, [userId, displayName])
 
   useEffect(() => {
@@ -515,7 +564,7 @@ export default function SendBU({
         note: note || undefined,
         status: 'Paid',
       }
-      setTransfers([
+      const nextTransfers: BUTransfer[] = [
         {
           id: moveId,
           recipientId: user.id,
@@ -529,7 +578,9 @@ export default function SendBU({
           invoice,
         },
         ...transfers,
-      ])
+      ]
+      setTransfers(nextTransfers)
+      writeRecentTransfers(userId, nextTransfers)
       return true
     } catch {
       setBusy(false)

@@ -119,15 +119,25 @@ export async function GET(request: Request) {
       }
     }
 
+    const lite = url.searchParams.get('lite') === '1'
     const db = tryCreateAdminClient() ?? createDataClient()
-    let rows = await listWithdrawalRows(db, liveId, 50)
-    if ((!rows.length) && liveId !== user.id) {
-      rows = await listWithdrawalRows(db, user.id, 50)
-    }
-    const maintenance = await getBankSendMaintenance().catch(() => ({ active: false }))
+    const [withdrawalRows, maintenance] = await Promise.all([
+      (async () => {
+        let rows = await listWithdrawalRows(db, liveId, 50)
+        if (!rows.length && liveId !== user.id) {
+          rows = await listWithdrawalRows(db, user.id, 50)
+        }
+        return rows
+      })(),
+      getBankSendMaintenance().catch(() => ({ active: false })),
+    ])
+    // lite skips Paystack bank refresh so Recent sends can paint from withdrawals alone.
+    const banks = lite
+      ? NGN_BANKS.map((bank) => ({ name: bank.name, code: bank.code }))
+      : await guestBanks()
     return successResponse({
-      withdrawals: rows.map(guestRow),
-      banks: await guestBanks(),
+      withdrawals: withdrawalRows.map(guestRow),
+      banks,
       min_withdraw_bu: BU_MIN_WITHDRAW,
       bank_send_maintenance: Boolean(maintenance.active),
     })
