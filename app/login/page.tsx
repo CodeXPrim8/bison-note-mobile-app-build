@@ -62,7 +62,7 @@ export default function LoginPage() {
       setReferralCode(ref)
       setReferralLocked(true)
       window.sessionStorage.setItem('bu_referral_code', ref)
-      if (params.get('mode') !== 'login') setMode('signup')
+      if (params.get('mode') !== 'login' && params.get('forgot') !== '1') setMode('signup')
     }
     const draft = loadDraft<{ phone?: string; name?: string; email?: string }>(LOGIN_DRAFT_KEY)
     if (draft?.phone) setPhone(draft.phone)
@@ -112,8 +112,8 @@ export default function LoginPage() {
         showError(json.message || 'Could not sign in with face unlock. Enter your PIN.')
         return
       }
-      markAppUnlocked()
       clearAccountSnapshots()
+      markAppUnlocked()
       window.location.assign(nextPath)
     } catch {
       setFaceBusy(false)
@@ -211,7 +211,6 @@ export default function LoginPage() {
       setMessage(json.message || (res.ok ? 'Signed in' : 'Could not sign in'))
       if (json.status) {
         rememberPhone(phone)
-        markAppUnlocked()
         if (mode === 'signup' && referralCode.trim()) {
           try {
             window.sessionStorage.removeItem('bu_referral_code')
@@ -225,6 +224,8 @@ export default function LoginPage() {
           void saveBiometricCredentials(phone.trim(), pin).catch(() => undefined)
         }
         clearAccountSnapshots()
+        // Must run after snapshot clear — login PIN already proved identity.
+        markAppUnlocked()
         window.location.assign(nextPath)
       }
     } catch {

@@ -1,5 +1,12 @@
 const OWNER_KEY = 'bu_snapshot_owner'
-const KEEP = new Set(['bu_public_events'])
+/** Session keys that must survive account snapshot wipes (auth unlock, drafts, etc.). */
+const KEEP = new Set([
+  'bu_public_events',
+  // Fresh login sets this; wiping it forced a second PIN on /app.
+  'bu_face_session_unlocked',
+  'bu_login_phone',
+  'bu_referral_code',
+])
 
 function isPrivateAccountKey(key: string) {
   if (KEEP.has(key)) return false

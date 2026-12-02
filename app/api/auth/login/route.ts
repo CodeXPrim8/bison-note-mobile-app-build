@@ -7,7 +7,7 @@ import { authEmailsFromBuId, contactEmail, pinSchema } from '@/lib/auth/pin'
 import { signInWithPinPassword, upgradeStoredAuthPassword } from '@/lib/auth/auth-password'
 import { clientIp, rateLimit } from '@/lib/api/rate-limit'
 import { isSupabaseConfigured } from '@/lib/env'
-import { pinMatches, verifyLegacyBuPin } from '@/lib/auth/legacy-login'
+import { pinMatches, syncAccountPinHash, verifyLegacyBuPin } from '@/lib/auth/legacy-login'
 import {
   assertPinOpen,
   clearPinFailures,
@@ -64,21 +64,31 @@ export async function POST(request: Request) {
     const admin = tryCreateAdminClient()
     const emails: string[] = []
     let pinHash: string | null = null
+    let profileRow: {
+      id: string
+      email: string | null
+      pin_hash: string | null
+      phone: string | null
+      phone_e164: string | null
+      display_name: string | null
+      role: string | null
+    } | null = null
     let missingVerifier = false
 
     if (body.phone) {
       const legacy = await verifyLegacyBuPin(body.phone, body.pin)
       if ('session' in legacy) {
         await assertActiveAccount(legacy.session.id)
-        await writeBuSession(legacy.session)
+        await syncAccountPinHash(legacy.session.id, body.pin, legacy.session.phone)
         await upgradeStoredAuthPassword(legacy.session.id, body.pin)
         if (legacy.session.email) {
           await signInWithPinPassword(supabase, legacy.session.email, body.pin)
         }
+        await writeBuSession(legacy.session)
         return attachBuSession(successResponse({ user: { id: legacy.session.id, email: legacy.session.email } }, 'Signed in'), legacy.session)
       }
       if ('wrongPin' in legacy) {
-        await loginFailed('That ɃU ID is registered. The PIN does not match. Use the same PIN as the live ɃU app.')
+        await loginFailed('Invalid ɃU ID or PIN')
       }
       if ('missingVerifier' in legacy) {
         missingVerifier = true
@@ -92,13 +102,23 @@ export async function POST(request: Request) {
       if (admin) {
         const { data: profile } = await admin
           .from('profiles')
-          .select('email, pin_hash')
+          .select('id, email, pin_hash, phone, phone_e164, display_name, role')
           .eq('phone_e164', phoneE164)
           .maybeSingle()
-        if (profile?.email && !emails.includes(profile.email as string)) {
-          emails.push(profile.email as string)
+        if (profile?.id) {
+          profileRow = {
+            id: String(profile.id),
+            email: (profile.email as string | null) ?? null,
+            pin_hash: (profile.pin_hash as string | null) ?? null,
+            phone: (profile.phone as string | null) ?? null,
+            phone_e164: (profile.phone_e164 as string | null) ?? null,
+            display_name: (profile.display_name as string | null) ?? null,
+            role: (profile.role as string | null) ?? null,
+          }
+          const contact = contactEmail(profileRow.email)
+          if (contact && !emails.includes(contact)) emails.push(contact)
+          pinHash = profileRow.pin_hash
         }
-        pinHash = (profile?.pin_hash as string | null) ?? null
       }
     } else if (body.email) {
       const email = body.email.trim().toLowerCase()
@@ -106,14 +126,25 @@ export async function POST(request: Request) {
       if (admin) {
         const { data: profile } = await admin
           .from('profiles')
-          .select('email, pin_hash, phone_e164')
+          .select('id, email, pin_hash, phone, phone_e164, display_name, role')
           .eq('email', email)
           .maybeSingle()
-        pinHash = (profile?.pin_hash as string | null) ?? null
-        const profilePhone = (profile?.phone_e164 as string | null) ?? null
-        if (profilePhone) {
-          for (const extra of authEmailsFromBuId(profilePhone)) {
-            if (!emails.includes(extra)) emails.push(extra)
+        if (profile?.id) {
+          profileRow = {
+            id: String(profile.id),
+            email: (profile.email as string | null) ?? null,
+            pin_hash: (profile.pin_hash as string | null) ?? null,
+            phone: (profile.phone as string | null) ?? null,
+            phone_e164: (profile.phone_e164 as string | null) ?? null,
+            display_name: (profile.display_name as string | null) ?? null,
+            role: (profile.role as string | null) ?? null,
+          }
+          pinHash = profileRow.pin_hash
+          const profilePhone = profileRow.phone_e164
+          if (profilePhone) {
+            for (const extra of authEmailsFromBuId(profilePhone)) {
+              if (!emails.includes(extra)) emails.push(extra)
+            }
           }
         }
         const { data: legacyUser } = await admin.from('users').select('*').eq('email', email).maybeSingle()
@@ -135,7 +166,7 @@ export async function POST(request: Request) {
               await writeBuSession(legacy.session)
               return attachBuSession(successResponse({ user: { id: legacy.session.id, email: legacy.session.email } }, 'Signed in'), legacy.session)
             }
-          } else if (storedHash.startsWith('$2')) {
+          } else {
             await notePinFailure(emailKeys)
             await loginFailed('Invalid ɃU ID or PIN')
           }
@@ -143,15 +174,35 @@ export async function POST(request: Request) {
       }
     }
 
+    // Any stored hash must match. Never fall through to Auth on a mismatch.
     if (pinHash) {
       const hashKeys = pinAttemptKeys({ email: body.email, phone: body.phone })
       await assertPinOpen(hashKeys)
       const ok = await pinMatches(body.pin, pinHash)
-      if (ok) {
-        await clearPinFailures(hashKeys)
-      } else if (pinHash.startsWith('$2')) {
+      if (!ok) {
         await notePinFailure(hashKeys)
         await loginFailed('Invalid ɃU ID or PIN')
+      }
+      await clearPinFailures(hashKeys)
+
+      // Profile hash is source of truth after Forgot PIN. Grant the session even
+      // when Supabase Auth still has a stale password, then repair Auth.
+      if (profileRow?.id) {
+        const phone = profileRow.phone_e164 || profileRow.phone || body.phone || null
+        const session = {
+          id: profileRow.id,
+          email: contactEmail(profileRow.email) || contactEmail(body.email) || null,
+          display_name: profileRow.display_name || 'ɃU member',
+          phone,
+          phone_e164: phone ? normalizePhone(phone) : null,
+          role: profileRow.role || 'guest',
+        }
+        await assertActiveAccount(session.id)
+        await syncAccountPinHash(session.id, body.pin, phone)
+        await upgradeStoredAuthPassword(session.id, body.pin)
+        if (session.email) await signInWithPinPassword(supabase, session.email, body.pin)
+        await writeBuSession(session)
+        return attachBuSession(successResponse({ user: { id: session.id, email: session.email } }, 'Signed in'), session)
       }
     }
 
@@ -161,7 +212,7 @@ export async function POST(request: Request) {
       const data = { user: signed.user }
       const error = signed.errorMessage ? { message: signed.errorMessage } : null
       if (!error && data.user) {
-        if (signed.legacy) await upgradeStoredAuthPassword(data.user.id, body.pin)
+        await upgradeStoredAuthPassword(data.user.id, body.pin)
         const displayName =
           (data.user.user_metadata?.display_name as string | undefined) || 'ɃU member'
         const phone =
@@ -176,12 +227,12 @@ export async function POST(request: Request) {
           contactEmail(body.email) ||
           null
         if (admin && !resolvedEmail) {
-          const { data: profileRow } = await admin
+          const { data: profileEmailRow } = await admin
             .from('profiles')
             .select('email')
             .eq('id', data.user.id)
             .maybeSingle()
-          resolvedEmail = contactEmail((profileRow?.email as string | null) ?? null)
+          resolvedEmail = contactEmail((profileEmailRow?.email as string | null) ?? null)
           if (!resolvedEmail) {
             const { data: liveRow } = await admin
               .from('users')
@@ -203,6 +254,7 @@ export async function POST(request: Request) {
           })
           if (live.ok) userId = live.userId
         }
+        await syncAccountPinHash(userId, body.pin, phone)
         const session = {
           id: userId,
           email: resolvedEmail,

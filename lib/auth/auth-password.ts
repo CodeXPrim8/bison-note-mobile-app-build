@@ -19,7 +19,9 @@ export async function signInWithPinPassword(
   email: string,
   pin: string,
 ): Promise<{ user: User | null; legacy: boolean; errorMessage: string | null }> {
-  const passwords = [strongPinPassword(pin), supabasePinPassword(pin), pin]
+  // Never try the raw short PIN against Auth — it created false "success" paths
+  // when hashes were out of sync. Only the HMAC form and the old BU-PIN- wrapper.
+  const passwords = [strongPinPassword(pin), supabasePinPassword(pin)]
   let lastError: string | null = null
   for (let index = 0; index < passwords.length; index += 1) {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password: passwords[index] })

@@ -5,6 +5,7 @@ import { tryCreateAdminClient } from '@/lib/supabase/admin'
 import { normalizePhone, phoneLookupVariants } from '@/lib/phone'
 import type { BuSession } from '@/lib/auth/bu-session-token'
 import { contactEmail } from '@/lib/auth/pin'
+import { upgradeStoredAuthPassword } from '@/lib/auth/auth-password'
 import { assertPinOpen, clearPinFailures, notePinFailure, pinAttemptKeys } from '@/lib/auth/pin-attempts'
 
 export interface LegacyUserRow {
@@ -54,7 +55,7 @@ export async function pinMatches(pin: string, pinHash: string | null): Promise<b
   if (!hash) return false
   if (hash.startsWith('$2')) {
     try {
-      if (await bcrypt.compare(pin, hash)) return true
+      return await bcrypt.compare(pin, hash)
     } catch {
       return false
     }
@@ -64,6 +65,24 @@ export async function pinMatches(pin: string, pinHash: string | null): Promise<b
   if (lower === sha('sha256', pin) || lower === sha('sha256', pin.trim())) return true
   if (lower === sha('sha1', pin) || lower === sha('md5', pin)) return true
   return false
+}
+
+/** Keep live users + profiles pin_hash aligned after a verified PIN. */
+export async function syncAccountPinHash(userId: string, pin: string, phone?: string | null) {
+  const admin = tryCreateAdminClient()
+  if (!admin || !userId || !/^\d{4,6}$/.test(pin)) return
+  try {
+    const pinHash = await bcrypt.hash(pin, 10)
+    await admin.from('profiles').update({ pin_hash: pinHash }).eq('id', userId)
+    const byId = await admin.from('users').update({ pin_hash: pinHash }).eq('id', userId)
+    if (byId.error || phone) {
+      for (const variant of phoneLookupVariants(phone || '')) {
+        await admin.from('users').update({ pin_hash: pinHash }).eq('phone_number', variant)
+      }
+    }
+  } catch (error) {
+    console.error('pin sync skipped', error instanceof Error ? error.message : 'unknown')
+  }
 }
 
 function last10(phone: string): string {
@@ -116,13 +135,35 @@ export async function verifyLegacyBuPin(
   const row = await rowForPhone(phone)
   if (row && 'missingVerifier' in row) return { missingVerifier: true }
   if (!row) return { invalid: true }
-  if (!(await pinMatches(pin, row.pin_hash))) {
-    if (keys.length) await notePinFailure(keys)
-    return { wrongPin: true }
+
+  // No live hash yet — let the caller try profiles / Supabase auth instead of
+  // treating every PIN as wrong.
+  if (!row.pin_hash?.trim()) {
+    return { invalid: true }
   }
-  if (keys.length) await clearPinFailures(keys)
-  await upgradeWeakPinHash(row.id, pin, row.pin_hash)
-  return { session: toSession(row) }
+
+  if (await pinMatches(pin, row.pin_hash)) {
+    if (keys.length) await clearPinFailures(keys)
+    await upgradeWeakPinHash(row.id, pin, row.pin_hash)
+    return { session: toSession(row) }
+  }
+
+  // users.pin_hash can lag behind a Forgot-PIN update on profiles. Accept the
+  // profile hash, then rewrite both stores so old PINs stop working.
+  const admin = tryCreateAdminClient()
+  if (admin) {
+    const { data: profile } = await admin.from('profiles').select('pin_hash').eq('id', row.id).maybeSingle()
+    const profileHash = typeof profile?.pin_hash === 'string' ? profile.pin_hash : null
+    if (profileHash && (await pinMatches(pin, profileHash))) {
+      if (keys.length) await clearPinFailures(keys)
+      await syncAccountPinHash(row.id, pin, row.phone_number)
+      await upgradeStoredAuthPassword(row.id, pin)
+      return { session: toSession(row) }
+    }
+  }
+
+  if (keys.length) await notePinFailure(keys)
+  return { wrongPin: true }
 }
 
 /** Replace plaintext / MD5 / SHA pins with bcrypt after a successful check. Failure must not block sign-in. */

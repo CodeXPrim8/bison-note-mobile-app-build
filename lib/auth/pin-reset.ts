@@ -250,12 +250,16 @@ export async function completePinReset(input: {
     console.error('pin reset profiles', profileUpdate.error.message)
   }
 
+  // Always write by id and by phone variants. A 0-row id update is silent success
+  // in PostgREST and left the old PIN working on web login.
   const liveUpdate = await admin.from('users').update({ pin_hash: pinHash }).eq('id', payload.userId)
   if (liveUpdate.error && !/does not exist|schema cache/i.test(liveUpdate.error.message)) {
-    // Some live schemas use a different column set — try phone match too.
-    const variants = phoneLookupVariants(payload.phone)
-    for (const variant of variants) {
-      await admin.from('users').update({ pin_hash: pinHash }).eq('phone_number', variant)
+    console.error('pin reset users by id', liveUpdate.error.message)
+  }
+  for (const variant of phoneLookupVariants(payload.phone)) {
+    const byPhone = await admin.from('users').update({ pin_hash: pinHash }).eq('phone_number', variant)
+    if (byPhone.error && !/does not exist|schema cache/i.test(byPhone.error.message)) {
+      console.error('pin reset users by phone', byPhone.error.message)
     }
   }
 

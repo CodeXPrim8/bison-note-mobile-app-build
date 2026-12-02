@@ -448,7 +448,7 @@ export function PinPadModal({
 
         {/* Bottom keypad — Midnight Mist sheet (Bucks theme) */}
         <div
-          className={`relative flex min-h-0 flex-col rounded-t-[28px] px-4 pb-[max(0.85rem,env(safe-area-inset-bottom))] pt-5 text-[#0b1733] shadow-[0_-12px_40px_rgba(7,16,31,0.35)] sm:rounded-t-[32px] sm:px-5 sm:pt-6 ${
+          className={`relative flex min-h-0 flex-col rounded-t-[28px] px-4 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-2.5 text-[#0b1733] shadow-[0_-12px_40px_rgba(7,16,31,0.35)] sm:rounded-t-[32px] sm:px-5 sm:pt-3 ${
             isUnlock ? 'flex-[1.15]' : 'flex-[1]'
           }`}
           style={{
@@ -457,7 +457,7 @@ export function PinPadModal({
             boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.85), 0 -12px 40px rgba(7,16,31,0.35)',
           }}
         >
-          <div className={`mb-3 flex justify-center gap-3 sm:mb-4 sm:gap-3.5 ${shake ? 'bu-pin-shake' : ''}`}>
+          <div className={`mb-1.5 flex justify-center gap-3 sm:mb-2 sm:gap-3.5 ${shake ? 'bu-pin-shake' : ''}`}>
             {Array.from({ length: 6 }).map((_, index) => {
               const filled = index < pin.length
               const active = index === pin.length && pin.length < 6
@@ -479,12 +479,12 @@ export function PinPadModal({
           {forgotHref ? (
             <a
               href={forgotHref}
-              className="mb-3 text-center text-sm font-semibold text-[#2f7bff] underline-offset-2 hover:underline sm:mb-4"
+              className="mb-2 text-center text-sm font-semibold text-[#2f7bff] underline-offset-2 hover:underline sm:mb-2.5"
             >
               Forgot PIN?
             </a>
           ) : (
-            <div className="mb-2 sm:mb-3" />
+            <div className="mb-1.5 sm:mb-2" />
           )}
 
           {error ? <p className="mb-2 text-center text-sm text-[#ef4444]">{error}</p> : null}
@@ -531,12 +531,12 @@ export function PinPadModal({
             type="button"
             disabled={locked || !canConfirm}
             onClick={() => void submitNow(pin)}
-            className="bu-press mt-3 w-full shrink-0 rounded-2xl bg-gradient-to-r from-[#2f7bff] to-[#8b5cf6] py-3 text-sm font-semibold text-white shadow-[0_10px_24px_rgba(47,123,255,0.28)] transition disabled:opacity-40 sm:mt-4 sm:py-3.5"
+            className="bu-press mt-2 w-full shrink-0 rounded-2xl bg-gradient-to-r from-[#2f7bff] to-[#8b5cf6] py-3 text-sm font-semibold text-white shadow-[0_10px_24px_rgba(47,123,255,0.28)] transition disabled:opacity-40 sm:mt-2.5 sm:py-3.5"
           >
             {locked ? 'Checking…' : tipKind === 'unlock' ? 'Unlock' : 'Confirm PIN'}
           </button>
 
-          <p className="mt-2 flex shrink-0 items-center justify-center gap-1.5 text-[10px] text-[#0b1733]/45 sm:mt-3 sm:text-[11px]">
+          <p className="mt-1 flex shrink-0 items-center justify-center gap-1.5 pb-0.5 text-[10px] text-[#0b1733]/45 sm:mt-1.5 sm:text-[11px]">
             <CircleHelp className="h-3.5 w-3.5" />
             Your Ƀucks wallet is secured — stay alert.
           </p>

@@ -147,7 +147,10 @@ export async function middleware(request: NextRequest) {
     return response
   }
 
-  if (pathname === '/login' && user) {
+  // Signed-in users skip the login form, except PIN recovery. The lock screen
+  // links here while the session is still valid, so bouncing them back to /app
+  // made Forgot PIN reload the keypad.
+  if (pathname === '/login' && user && request.nextUrl.searchParams.get('forgot') !== '1') {
     const next = safeNextPath(request.nextUrl.searchParams.get('next'))
     const url = request.nextUrl.clone()
     url.pathname = next

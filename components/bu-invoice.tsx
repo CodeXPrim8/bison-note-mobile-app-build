@@ -2,9 +2,9 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Download, Eye, Share2 } from 'lucide-react'
+import { ChevronLeft, Download, Eye, Share2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { SeasonalGreetingStub } from '@/components/season/seasonal-greeting-stub'
 import {
   buildCapturedVoucherPdf,
@@ -285,13 +285,25 @@ export function BuInvoiceDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-h-[92vh] overflow-y-auto border sm:max-w-md"
+        showCloseButton={false}
+        className="bu-no-scrollbar max-h-[92vh] gap-3 overflow-y-auto border px-4 pb-5 pt-3 sm:max-w-md sm:px-5"
         style={{
           background: `linear-gradient(180deg, #dfe8f7 0%, ${PAGE_WASH} 42%, #f7f9fc 100%)`,
           borderColor: 'rgba(47,123,255,0.22)',
           color: '#0b1733',
         }}
       >
+        <div className="flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => onOpenChange(false)}
+            className="inline-flex items-center gap-0.5 rounded-full py-1 pr-2 text-sm font-semibold text-[#0b1733]/75 transition hover:text-[#0b1733]"
+          >
+            <ChevronLeft className="h-4 w-4" strokeWidth={2.4} />
+            Back
+          </button>
+          <DialogTitle className="sr-only">Transfer invoice {invoice.number}</DialogTitle>
+        </div>
         <div ref={cardRef}>
           <InvoiceVoucherCard invoice={invoice} wash={PAGE_WASH} />
         </div>

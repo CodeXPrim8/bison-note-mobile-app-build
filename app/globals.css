@@ -1346,6 +1346,21 @@
   color: #f4f7ff;
 }
 
+/* Hide native scrollbars (scroll still works). */
+.bu-no-scrollbar,
+.bu-no-scrollbar * {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.bu-no-scrollbar::-webkit-scrollbar,
+.bu-no-scrollbar *::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none !important;
+  background: transparent !important;
+}
+
 /* Hide the bright Windows/browser scrollbar on Super Admin (scroll still works). */
 html:has(.bu-admin),
 html:has(.bu-admin) body,
