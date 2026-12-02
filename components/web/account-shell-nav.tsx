@@ -15,6 +15,7 @@ const AFFILIATE_LINKS = [
 
 const ADMIN_LINKS = [
   { href: adminAppPath(), label: 'Overview' },
+  { href: adminAppPath('threats'), label: 'Threat Intel' },
   { href: adminAppPath('users'), label: 'Users' },
   { href: adminAppPath('activity'), label: 'Activity' },
   { href: adminAppPath('events'), label: 'Events' },

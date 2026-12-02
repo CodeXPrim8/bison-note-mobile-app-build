@@ -60,6 +60,7 @@ type Overview = {
 }
 
 const LINKS = [
+  { href: adminAppPath('threats'), label: 'Threat Intel', hint: 'Decoy /admin honeypot incidents' },
   { href: adminAppPath('users'), label: 'Users', hint: 'Lookup, edit, suspend, delete' },
   { href: adminAppPath('activity'), label: 'Activity', hint: 'Who sends the most ɃU' },
   { href: adminAppPath('events'), label: 'Events', hint: 'Unpublish parties, freeze organisers' },

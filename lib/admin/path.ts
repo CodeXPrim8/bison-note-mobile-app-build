@@ -6,7 +6,11 @@ export const ADMIN_API_PUBLIC = '/api/OziB'
 export const ADMIN_APP_PATH_LEGACY = '/OziɃ'
 export const ADMIN_API_PUBLIC_LEGACY = '/api/OziɃ'
 
-/** Internal App Router / API folders (not exposed in the address bar). */
+/**
+ * Internal App Router / API folders for the real Super Admin.
+ * Public `/admin` is the decoy honeypot (rewritten to `/decoy-admin`).
+ * Real console is only reached via `/OziB` → rewrite to these internals.
+ */
 export const ADMIN_APP_INTERNAL = '/admin'
 export const ADMIN_API_INTERNAL = '/api/admin'
 

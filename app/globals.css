@@ -1365,6 +1365,25 @@ html:has(.bu-admin) body::-webkit-scrollbar,
   background: transparent !important;
 }
 
+/* ——— Decoy Admin honeypot: cyber ops look (isolated from Super Admin) ——— */
+.bu-decoy {
+  --background: #05070f;
+  --foreground: #e8f4ff;
+  --primary: #22e0ff;
+  --primary-foreground: #041018;
+  --border: rgba(34, 224, 255, 0.16);
+  color: var(--foreground);
+  background: #05070f;
+  font-family: var(--font-bu-body), ui-sans-serif, system-ui, sans-serif;
+  min-height: 100vh;
+}
+
+.bu-decoy input,
+.bu-decoy textarea,
+.bu-decoy select {
+  color-scheme: dark;
+}
+
 /* ——— Public website: Midnight Mist (lavender atmosphere × cyber energy) ——— */
 .bu-site {
   --bu-navy: #0b1733;

@@ -16,6 +16,11 @@ import {
   toInternalAdminApiPath,
   toInternalAdminAppPath,
 } from '@/lib/admin/path'
+import {
+  isDecoyApiPath,
+  isDecoyInternalAppPath,
+  toInternalDecoyAppPath,
+} from '@/lib/decoy/path'
 
 function copyCookies(from: NextResponse, to: NextResponse) {
   from.cookies.getAll().forEach((cookie) => to.cookies.set(cookie))
@@ -44,15 +49,25 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
   const { response, user } = await updateSession(request)
 
-  // Hide legacy /admin — scanners get home, not a login hint.
+  // Public /admin is a decoy honeypot (never the real Super Admin console).
   if (isLegacyAdminAppPath(pathname)) {
+    const internal = toInternalDecoyAppPath(pathname)
+    if (!internal) return response
     const url = request.nextUrl.clone()
-    url.pathname = '/'
-    url.search = ''
-    return copyCookies(response, NextResponse.redirect(url))
+    url.pathname = internal
+    return copyCookies(response, NextResponse.rewrite(url))
   }
+  // Hide internal decoy filesystem path from direct browsing.
+  if (isDecoyInternalAppPath(pathname)) {
+    return NextResponse.json({ status: false, message: 'Not found', code: 'NOT_FOUND' }, { status: 404 })
+  }
+  // Real admin APIs stay obscured — only /api/OziB rewrites into them.
   if (isLegacyAdminApiPath(pathname)) {
     return NextResponse.json({ status: false, message: 'Not found', code: 'NOT_FOUND' }, { status: 404 })
+  }
+  // Decoy telemetry/auth APIs are intentionally public (rate-limited in handlers).
+  if (isDecoyApiPath(pathname)) {
+    return response
   }
 
   // Old Unicode admin URLs → ASCII /OziB so the address bar never shows %C9%83.
