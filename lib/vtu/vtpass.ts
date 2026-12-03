@@ -23,6 +23,21 @@ export type VtpassPayResult = {
   transactionId: string | null
   status: string | null
   message: string
+  token: string | null
+  units: string | null
+  customerName: string | null
+  raw: unknown
+}
+
+export type VtpassMeterVerifyResult = {
+  ok: boolean
+  code: string
+  message: string
+  customerName: string | null
+  address: string | null
+  meterNumber: string | null
+  meterType: string | null
+  canVend: boolean
   raw: unknown
 }
 
@@ -85,14 +100,21 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 
 function parsePayResponse(raw: unknown, requestId: string): VtpassPayResult {
   const body = asRecord(raw) ?? {}
-  const code = String(body.code ?? '')
+  // Some VTpass responses put the result only in response_description ("000").
+  const code = String(body.code ?? body.response_description ?? '').trim()
   const content = asRecord(body.content)
   const tx = asRecord(content?.transactions) ?? asRecord(content)
   const status = tx ? String(tx.status ?? '') : null
   const transactionId = tx?.transactionId != null ? String(tx.transactionId) : null
-  const message = String(body.response_description ?? body.message ?? status ?? 'VTpass response')
-  const ok = code === '000'
+  const message = String(
+    (body.code != null ? body.response_description : null) ?? body.message ?? status ?? 'VTpass response',
+  )
+  const ok = code === '000' || /^successful$/i.test(String(body.response_description ?? ''))
   const pending = code === '099' || /pending/i.test(status || '') || /pending/i.test(message)
+  const tokenRaw = body.token ?? body.purchased_code ?? tx?.extras
+  const token = tokenRaw != null && String(tokenRaw).trim() ? String(tokenRaw).replace(/^Token\s*:\s*/i, '').trim() : null
+  const units = body.units != null ? String(body.units) : null
+  const customerName = body.customerName != null ? String(body.customerName) : null
   return {
     ok,
     pending: !ok && pending,
@@ -101,6 +123,9 @@ function parsePayResponse(raw: unknown, requestId: string): VtpassPayResult {
     transactionId,
     status,
     message,
+    token,
+    units,
+    customerName,
     raw,
   }
 }
@@ -169,6 +194,105 @@ export async function vtpassDataPlans(network: VtuNetworkId): Promise<VtuDataPla
   const body = asRecord(raw)
   const content = asRecord(body?.content)
   const variations = Array.isArray(content?.variations) ? (content!.variations as Variation[]) : []
+  const seen = new Set<string>()
+  const plans: Array<VtuDataPlan & { variationCode: string }> = []
+  for (const v of variations) {
+    const naira = Math.round(Number(v.variation_amount) || 0)
+    const variationCode = String(v.variation_code || '').trim()
+    if (!variationCode || naira < 1) continue
+    if (seen.has(variationCode)) continue
+    seen.add(variationCode)
+    const name = String(v.name || variationCode)
+    plans.push({
+      id: variationCode,
+      kind: 'data',
+      network,
+      naira,
+      dataLabel: name,
+      validity: '',
+      label: name,
+      variationCode,
+    })
+    if (plans.length >= 60) break
+  }
+  return plans
+}
+
+export function vtpassServiceId(kind: VtuProductKind, network: VtuNetworkId) {
+  return kind === 'airtime' ? AIRTIME_SERVICE[network] : DATA_SERVICE[network]
+}
+
+export async function vtpassVerifyMeter(input: {
+  serviceID: string
+  meterNumber: string
+  meterType?: 'prepaid' | 'postpaid'
+}): Promise<VtpassMeterVerifyResult> {
+  const payload: Record<string, unknown> = {
+    serviceID: input.serviceID,
+    billersCode: input.meterNumber,
+  }
+  if (input.meterType) payload.type = input.meterType
+  const res = await fetch(`${baseUrl()}/merchant-verify`, {
+    method: 'POST',
+    headers: postHeaders(),
+    body: JSON.stringify(payload),
+  })
+  const raw = await res.json().catch(() => ({ message: `HTTP ${res.status}` }))
+  const body = asRecord(raw) ?? {}
+  const content = asRecord(body.content) ?? {}
+  const code = String(body.code ?? '').trim()
+  const ok = code === '000' && content.WrongBillersCode !== true
+  return {
+    ok,
+    code,
+    message: String(body.response_description ?? body.message ?? (ok ? 'Verified' : 'Could not verify meter')),
+    customerName: content.Customer_Name != null ? String(content.Customer_Name) : null,
+    address: content.Address != null ? String(content.Address) : null,
+    meterNumber: content.Meter_Number != null ? String(content.Meter_Number) : input.meterNumber,
+    meterType: content.Meter_Type != null ? String(content.Meter_Type) : input.meterType ?? null,
+    canVend: String(content.Can_Vend ?? 'yes').toLowerCase() !== 'no',
+    raw,
+  }
+}
+
+export async function vtpassPayElectricity(input: {
+  serviceID: string
+  meterNumber: string
+  meterType: 'prepaid' | 'postpaid'
+  amount: number
+  phone: string
+  requestId?: string
+}): Promise<VtpassPayResult> {
+  const requestId = input.requestId || makeVtpassRequestId('elec')
+  const res = await fetch(`${baseUrl()}/pay`, {
+    method: 'POST',
+    headers: postHeaders(),
+    body: JSON.stringify({
+      request_id: requestId,
+      serviceID: input.serviceID,
+      billersCode: input.meterNumber,
+      variation_code: input.meterType,
+      amount: input.amount,
+      phone: input.phone,
+    }),
+  })
+  const raw = await res.json().catch(() => ({ message: `HTTP ${res.status}` }))
+  return parsePayResponse(raw, requestId)
+}
+
+export async function vtpassTvBouquets(serviceID: string): Promise<
+  Array<{ id: string; name: string; naira: number; variationCode: string }>
+> {
+  if (!isVtpassConfigured()) return []
+  const res = await fetch(`${baseUrl()}/service-variations?serviceID=${encodeURIComponent(serviceID)}`, {
+    method: 'GET',
+    headers: getHeaders(),
+    cache: 'no-store',
+  })
+  const raw = await res.json().catch(() => null)
+  const body = asRecord(raw)
+  const content = asRecord(body?.content)
+  const variations = Array.isArray(content?.variations) ? (content!.variations as Variation[]) : []
   return variations
     .map((v) => {
       const naira = Math.round(Number(v.variation_amount) || 0)
@@ -176,19 +300,145 @@ export async function vtpassDataPlans(network: VtuNetworkId): Promise<VtuDataPla
       const name = String(v.name || v.variation_code)
       return {
         id: v.variation_code,
-        kind: 'data' as const,
-        network,
+        name,
         naira,
-        dataLabel: name,
-        validity: '',
-        label: name,
         variationCode: v.variation_code,
-      } satisfies VtuDataPlan & { variationCode: string }
+      }
     })
-    .filter((row): row is VtuDataPlan & { variationCode: string } => Boolean(row))
-    .slice(0, 40)
+    .filter((row): row is { id: string; name: string; naira: number; variationCode: string } => Boolean(row))
+    .slice(0, 60)
 }
 
-export function vtpassServiceId(kind: VtuProductKind, network: VtuNetworkId) {
-  return kind === 'airtime' ? AIRTIME_SERVICE[network] : DATA_SERVICE[network]
+export async function vtpassPayTv(input: {
+  serviceID: string
+  smartcard: string
+  variationCode: string
+  amount?: number
+  phone: string
+  subscriptionType?: 'change' | 'renew'
+  quantity?: number
+  requestId?: string
+}): Promise<VtpassPayResult> {
+  const requestId = input.requestId || makeVtpassRequestId('tv')
+  const payload: Record<string, unknown> = {
+    request_id: requestId,
+    serviceID: input.serviceID,
+    billersCode: input.smartcard,
+    variation_code: input.variationCode,
+    phone: input.phone,
+  }
+  if (input.amount != null) payload.amount = input.amount
+  if (input.subscriptionType) {
+    payload.subscription_type = input.subscriptionType
+    payload.quantity = input.quantity ?? 1
+  }
+  const res = await fetch(`${baseUrl()}/pay`, {
+    method: 'POST',
+    headers: postHeaders(),
+    body: JSON.stringify(payload),
+  })
+  const raw = await res.json().catch(() => ({ message: `HTTP ${res.status}` }))
+  return parsePayResponse(raw, requestId)
+}
+
+export type VtpassSmileVerifyResult = {
+  ok: boolean
+  code: string
+  message: string
+  customerName: string | null
+  accounts: Array<{ accountId: string; friendlyName: string }>
+  raw: unknown
+}
+
+export async function vtpassVerifySmileEmail(email: string): Promise<VtpassSmileVerifyResult> {
+  const res = await fetch(`${baseUrl()}/merchant-verify/smile/email`, {
+    method: 'POST',
+    headers: postHeaders(),
+    body: JSON.stringify({
+      serviceID: 'smile-direct',
+      billersCode: email.trim(),
+    }),
+  })
+  const raw = await res.json().catch(() => ({ message: `HTTP ${res.status}` }))
+  const body = asRecord(raw) ?? {}
+  const content = asRecord(body.content) ?? {}
+  const code = String(body.code ?? '').trim()
+  const list = asRecord(content.AccountList)
+  const accountsRaw = Array.isArray(list?.Account) ? list!.Account : Array.isArray(content.Account) ? content.Account : []
+  const accounts = (accountsRaw as Array<Record<string, unknown>>)
+    .map((a) => ({
+      accountId: String(a.AccountId ?? a.accountId ?? ''),
+      friendlyName: String(a.FriendlyName ?? a.friendlyName ?? a.AccountId ?? ''),
+    }))
+    .filter((a) => a.accountId)
+  const hasError = content.error != null && String(content.error).trim().length > 0
+  const ok = code === '000' && !hasError && accounts.length > 0
+  return {
+    ok,
+    code,
+    message: String(
+      content.error ?? body.response_description ?? body.message ?? (ok ? 'Verified' : 'Could not verify Smile email'),
+    ),
+    customerName: content.Customer_Name != null ? String(content.Customer_Name) : null,
+    accounts,
+    raw,
+  }
+}
+
+export async function vtpassSmilePlans() {
+  return vtpassTvBouquets('smile-direct')
+}
+
+export async function vtpassPaySmile(input: {
+  accountId: string
+  variationCode: string
+  amount?: number
+  phone: string
+  requestId?: string
+}): Promise<VtpassPayResult> {
+  const requestId = input.requestId || makeVtpassRequestId('smile')
+  const payload: Record<string, unknown> = {
+    request_id: requestId,
+    serviceID: 'smile-direct',
+    billersCode: input.accountId,
+    variation_code: input.variationCode,
+    phone: input.phone,
+  }
+  if (input.amount != null) payload.amount = input.amount
+  const res = await fetch(`${baseUrl()}/pay`, {
+    method: 'POST',
+    headers: postHeaders(),
+    body: JSON.stringify(payload),
+  })
+  const raw = await res.json().catch(() => ({ message: `HTTP ${res.status}` }))
+  return parsePayResponse(raw, requestId)
+}
+
+export async function vtpassVerifySmsclone(username: string): Promise<VtpassMeterVerifyResult> {
+  return vtpassVerifyMeter({
+    serviceID: 'smsclone',
+    meterNumber: username.trim(),
+  })
+}
+
+export async function vtpassPaySmsclone(input: {
+  username: string
+  amount: number
+  phone: string
+  requestId?: string
+}): Promise<VtpassPayResult> {
+  const requestId = input.requestId || makeVtpassRequestId('sms')
+  const res = await fetch(`${baseUrl()}/pay`, {
+    method: 'POST',
+    headers: postHeaders(),
+    body: JSON.stringify({
+      request_id: requestId,
+      serviceID: 'smsclone',
+      billersCode: input.username.trim(),
+      amount: input.amount,
+      phone: input.phone,
+    }),
+  })
+  const raw = await res.json().catch(() => ({ message: `HTTP ${res.status}` }))
+  return parsePayResponse(raw, requestId)
 }

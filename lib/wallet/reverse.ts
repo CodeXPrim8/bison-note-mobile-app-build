@@ -258,9 +258,13 @@ export async function autoReverseFailedDebits(options?: { limit?: number; immedi
     const isPurchaseLike =
       kind === 'airtime' ||
       kind === 'data' ||
+      kind === 'electricity' ||
+      kind === 'tv' ||
+      kind === 'internet' ||
+      kind === 'smsclone' ||
       kind === 'purchase' ||
       String(row.type).toLowerCase() === 'purchase' ||
-      /^airtime |^data /i.test(String(row.description ?? ''))
+      /^airtime |^data |^electricity |^tv |^internet |^smsclone /i.test(String(row.description ?? ''))
 
     if (!isPurchaseLike) {
       skipped += 1

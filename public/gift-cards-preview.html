@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Bucks · Gift cards preview</title>
+  <style>
+    :root {
+      --navy: #0b1733;
+      --blue: #2f7bff;
+      --ink: #07101f;
+      --muted: #6b7280;
+      --line: rgba(11, 23, 51, 0.08);
+      --bg: #eef1f6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background:
+        radial-gradient(900px 400px at 10% -10%, rgba(47,123,255,0.18), transparent 55%),
+        radial-gradient(700px 360px at 90% 0%, rgba(251,191,36,0.12), transparent 50%),
+        var(--bg);
+      color: var(--ink);
+      padding: 24px 16px 48px;
+    }
+    .banner {
+      max-width: 420px;
+      margin: 0 auto 16px;
+      text-align: center;
+    }
+    .banner h1 { margin: 0 0 6px; font-size: 1.15rem; }
+    .banner p { margin: 0; color: var(--muted); font-size: 0.85rem; line-height: 1.4; }
+    .phone {
+      width: min(390px, 100%);
+      margin: 0 auto;
+      background: #f7f8fb;
+      border-radius: 32px;
+      border: 1px solid rgba(11,23,51,0.12);
+      box-shadow: 0 24px 60px rgba(11,23,51,0.18);
+      overflow: hidden;
+      min-height: 720px;
+      display: flex;
+      flex-direction: column;
+    }
+    .top {
+      padding: 18px 18px 12px;
+    }
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      color: var(--blue);
+      text-transform: uppercase;
+    }
+    .title { margin: 4px 0 0; font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em; }
+    .wallet {
+      margin: 0 16px 14px;
+      border-radius: 24px;
+      padding: 16px 18px;
+      color: #fff;
+      background: linear-gradient(135deg, #0b1733 0%, #142a56 45%, #2f7bff 100%);
+      box-shadow: 0 16px 36px rgba(11,23,51,0.28);
+    }
+    .wallet .label { font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; opacity: 0.65; font-weight: 700; }
+    .wallet .bal { font-size: 1.85rem; font-weight: 800; margin-top: 4px; }
+    .wallet .sub { font-size: 12px; opacity: 0.7; margin-top: 2px; }
+    .body { padding: 0 16px 18px; flex: 1; }
+    .section {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 4px 0 10px;
+    }
+    .brand, .amt, .plan {
+      width: 100%;
+      text-align: left;
+      border: 1px solid var(--line);
+      background: #fff;
+      border-radius: 18px;
+      padding: 12px 12px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      font: inherit;
+      color: inherit;
+    }
+    .brand.active, .amt.active, .plan.active {
+      border-color: var(--blue);
+      background: rgba(47,123,255,0.08);
+      box-shadow: 0 8px 20px rgba(47,123,255,0.12);
+    }
+    .plan {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .plan-name { font-weight: 800; font-size: 15px; }
+    .plan-meta { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+    .plan-price { text-align: right; flex-shrink: 0; }
+    .plan-price .bu { font-weight: 800; font-size: 15px; color: var(--navy); }
+    .plan-price .market { font-size: 11px; color: var(--muted); margin-top: 2px; text-decoration: line-through; }
+    .brand-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding: 10px 12px;
+      border-radius: 16px;
+      background: #fff;
+      border: 1px solid var(--line);
+    }
+    .brand-head img { width: 28px; height: 28px; object-fit: contain; }
+    .brand-head .name { font-weight: 800; }
+    .brand-head .sub { font-size: 12px; color: var(--muted); }
+    .brand-row { display: flex; gap: 12px; align-items: center; }
+    .mark {
+      width: 42px; height: 42px; border-radius: 14px;
+      display: grid; place-items: center;
+      color: #fff; font-weight: 800; flex-shrink: 0;
+      overflow: hidden;
+      background: #fff;
+      border: 1px solid var(--line);
+    }
+    .mark img {
+      width: 70%;
+      height: 70%;
+      object-fit: contain;
+      display: block;
+    }
+    .mark.filled {
+      border: 0;
+    }
+    .mark.filled img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .brand-name { font-weight: 800; font-size: 15px; }
+    .brand-blurb { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .amt .face { font-weight: 800; font-size: 1.05rem; }
+    .amt .pay { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .summary {
+      margin-top: 10px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 12px 14px;
+    }
+    .row { display: flex; justify-content: space-between; gap: 10px; margin: 6px 0; font-size: 14px; }
+    .save {
+      display: inline-flex;
+      background: rgba(16,185,129,0.12);
+      color: #047857;
+      font-size: 12px;
+      font-weight: 700;
+      border-radius: 999px;
+      padding: 4px 10px;
+    }
+    .actions { display: flex; gap: 8px; margin-top: 14px; }
+    .btn {
+      border: 0;
+      border-radius: 999px;
+      padding: 13px 16px;
+      font-weight: 800;
+      font-size: 14px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .btn.primary { background: var(--navy); color: #fff; flex: 1; }
+    .btn.ghost { background: rgba(11,23,51,0.06); color: var(--ink); }
+    .btn.wide { width: 100%; }
+    .hidden { display: none !important; }
+    .pin-card {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+    .pin-head {
+      position: relative;
+      isolation: isolate;
+      background: #070707;
+      color: #fff;
+      padding: 16px 18px;
+      overflow: hidden;
+    }
+    .pin-head::before {
+      content: '';
+      position: absolute;
+      inset: -40% -20% auto auto;
+      width: 180px;
+      height: 180px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(229,9,20,0.45) 0%, rgba(229,9,20,0.12) 42%, transparent 70%);
+      filter: blur(2px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .pin-head::after {
+      content: '';
+      position: absolute;
+      left: -20%;
+      bottom: -80%;
+      width: 220px;
+      height: 220px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(229,9,20,0.22) 0%, transparent 68%);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .pin-head > * { position: relative; z-index: 1; }
+    .pin-head .small {
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.55);
+      font-weight: 700;
+    }
+    .pin-head.theme-netflix {
+      background:
+        linear-gradient(115deg, rgba(229,9,20,0.18) 0%, transparent 42%),
+        linear-gradient(180deg, #141414 0%, #050505 100%);
+      box-shadow: inset 0 0 0 1px rgba(229,9,20,0.22);
+    }
+    .pin-head.theme-netflix .brand-accent {
+      color: #e50914;
+      text-shadow: 0 0 18px rgba(229,9,20,0.45);
+    }
+    .pin-head.theme-spotify {
+      background:
+        linear-gradient(115deg, rgba(29,185,84,0.2) 0%, transparent 45%),
+        linear-gradient(180deg, #121212 0%, #050505 100%);
+      box-shadow: inset 0 0 0 1px rgba(29,185,84,0.2);
+    }
+    .pin-head.theme-spotify::before,
+    .pin-head.theme-spotify::after {
+      background: radial-gradient(circle, rgba(29,185,84,0.35) 0%, transparent 70%);
+    }
+    .pin-head.theme-spotify .brand-accent {
+      color: #1db954;
+      text-shadow: 0 0 18px rgba(29,185,84,0.4);
+    }
+    .pin-head.theme-apple,
+    .pin-head.theme-google {
+      background:
+        linear-gradient(115deg, rgba(255,255,255,0.08) 0%, transparent 40%),
+        linear-gradient(180deg, #1c1c1e 0%, #0a0a0a 100%);
+    }
+    .pin-head.theme-apple::before,
+    .pin-head.theme-apple::after,
+    .pin-head.theme-google::before,
+    .pin-head.theme-google::after {
+      background: radial-gradient(circle, rgba(255,255,255,0.14) 0%, transparent 70%);
+    }
+    .pin-body { padding: 14px 16px; }
+    .dots { display: flex; justify-content: center; gap: 10px; margin: 10px 0 14px; }
+    .dot {
+      width: 12px; height: 12px; border-radius: 50%;
+      background: rgba(11,23,51,0.15);
+    }
+    .dot.on { background: var(--blue); }
+    .keys {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .key {
+      border: 0;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px 0;
+      font-size: 1.1rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .receipt-wrap {
+      margin: 0 -4px;
+      padding: 4px 0 2px;
+    }
+    .voucher {
+      position: relative;
+      color: #fff;
+      border-radius: 16px;
+      overflow: hidden;
+      filter: drop-shadow(0 18px 28px rgba(7,16,31,0.42));
+      --accent: #22e0ff;
+      --glow: rgba(47,123,255,0.34);
+      --glow2: rgba(34,224,255,0.14);
+      --ticket-a: #142a56;
+      --ticket-b: #0b1733;
+      --ticket-c: #07101f;
+    }
+    .voucher.theme-netflix {
+      --accent: #e50914;
+      --glow: rgba(229,9,20,0.42);
+      --glow2: rgba(229,9,20,0.16);
+      --ticket-a: #1a1a1a;
+      --ticket-b: #0d0d0d;
+      --ticket-c: #050505;
+    }
+    .voucher.theme-spotify {
+      --accent: #1db954;
+      --glow: rgba(29,185,84,0.35);
+      --glow2: rgba(29,185,84,0.14);
+      --ticket-a: #191919;
+      --ticket-b: #0f0f0f;
+      --ticket-c: #050505;
+    }
+    .voucher.theme-apple,
+    .voucher.theme-google {
+      --accent: #f5f5f7;
+      --glow: rgba(255,255,255,0.16);
+      --glow2: rgba(255,255,255,0.08);
+      --ticket-a: #2c2c2e;
+      --ticket-b: #1c1c1e;
+      --ticket-c: #0a0a0a;
+    }
+    .voucher-shell {
+      position: relative;
+      background:
+        radial-gradient(120% 70% at 85% -5%, var(--glow) 0%, transparent 55%),
+        radial-gradient(90% 50% at 10% 100%, var(--glow2) 0%, transparent 45%),
+        linear-gradient(165deg, var(--ticket-a) 0%, var(--ticket-b) 48%, var(--ticket-c) 100%);
+      -webkit-mask-image:
+        radial-gradient(circle 14px at 0px calc(100% - 132px), transparent 13.5px, #000 14px),
+        radial-gradient(circle 14px at 100% calc(100% - 132px), transparent 13.5px, #000 14px);
+      mask-image:
+        radial-gradient(circle 14px at 0px calc(100% - 132px), transparent 13.5px, #000 14px),
+        radial-gradient(circle 14px at 100% calc(100% - 132px), transparent 13.5px, #000 14px);
+      -webkit-mask-size: 100% 100%;
+      mask-size: 100% 100%;
+      -webkit-mask-repeat: no-repeat;
+      mask-repeat: no-repeat;
+      -webkit-mask-composite: source-in;
+      mask-composite: intersect;
+    }
+    .voucher-body {
+      position: relative;
+      padding: 18px 18px 14px;
+    }
+    .voucher-body::before {
+      content: '';
+      position: absolute;
+      inset: 10px;
+      border-radius: 8px;
+      border: 1.5px dotted rgba(255,255,255,0.22);
+      pointer-events: none;
+    }
+    .voucher-top {
+      position: relative;
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .voucher-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .voucher-brand img {
+      width: 28px;
+      height: 28px;
+      object-fit: contain;
+      filter: drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 45%, transparent));
+    }
+    .voucher-brand .logo-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.08);
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+    .voucher-brand .logo-mark.bucks-mark {
+      background: #000;
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.12);
+    }
+    .voucher-brand .logo-mark.bucks-mark img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: none;
+    }
+    .voucher-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.28em;
+      color: var(--accent);
+      text-shadow: 0 0 16px color-mix(in srgb, var(--accent) 50%, transparent);
+    }
+    .voucher-title {
+      margin: 10px 0 0;
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .status-pill {
+      flex-shrink: 0;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+      color: color-mix(in srgb, var(--accent) 85%, white);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+      white-space: nowrap;
+    }
+    .amount-box {
+      position: relative;
+      margin-top: 16px;
+      border-radius: 16px;
+      padding: 14px 16px;
+      background: linear-gradient(165deg, rgba(255,255,255,0.12), rgba(255,255,255,0.05));
+      border: 1px solid rgba(255,255,255,0.14);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.18);
+    }
+    .amount-box .lbl { font-size: 12px; color: rgba(255,255,255,0.55); }
+    .amount-box .bu { margin-top: 4px; font-size: 1.85rem; font-weight: 700; letter-spacing: -0.02em; }
+    .amount-box .ngn { margin-top: 2px; font-size: 14px; color: color-mix(in srgb, var(--accent) 80%, white); }
+    .meta {
+      position: relative;
+      margin-top: 12px;
+      font-size: 13px;
+    }
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .meta-row:first-child { padding-top: 0; }
+    .meta-row .k { color: rgba(255,255,255,0.45); }
+    .meta-row .v { max-width: 62%; text-align: right; font-weight: 600; color: rgba(255,255,255,0.95); word-break: break-word; }
+    .code-note {
+      margin-top: 12px;
+      border-radius: 14px;
+      padding: 10px 12px;
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+    }
+    .code-note .k { font-size: 11px; color: rgba(255,255,255,0.5); }
+    .code-note .v {
+      margin-top: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      font-size: 13px;
+    }
+    .voucher-foot {
+      font-size: 11px;
+      line-height: 1.45;
+      color: rgba(255,255,255,0.4);
+      margin-top: 10px;
+    }
+    .voucher-stub {
+      position: relative;
+      padding: 0 18px 14px;
+    }
+    .voucher-stub .dash {
+      margin: 0 10px 10px;
+      border-top: 1.5px dashed rgba(255,255,255,0.35);
+    }
+    .stub-card {
+      border-radius: 14px;
+      padding: 12px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.1);
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .stub-card img {
+      width: 36px;
+      height: 36px;
+      object-fit: contain;
+    }
+    .stub-card .t1 { font-weight: 800; font-size: 13px; }
+    .stub-card .t2 { font-size: 11px; color: rgba(255,255,255,0.55); margin-top: 2px; }
+    .stub-ref {
+      margin-top: 8px;
+      text-align: center;
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      color: rgba(255,255,255,0.45);
+    }
+    .receipt-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .receipt-actions .btn.share {
+      background: #fff;
+      color: var(--ink);
+      border: 1px solid var(--line);
+    }
+    .receipt-actions .btn.pdf {
+      background: var(--blue);
+      color: #fff;
+    }
+    .tabs {
+      max-width: 420px;
+      margin: 0 auto 14px;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .tab {
+      border: 1px solid var(--line);
+      background: #fff;
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .tab.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+  </style>
+</head>
+<body>
+  <div class="banner">
+    <h1>Bucks · Subscriptions preview</h1>
+    <p>Mock only — not live. Tap a brand to see its plans and Bucks price.</p>
+  </div>
+
+  <div class="tabs" id="tabs">
+    <button class="tab on" data-step="brands">1 Brands</button>
+    <button class="tab" data-step="plans">2 Plans</button>
+    <button class="tab" data-step="pin">3 PIN</button>
+    <button class="tab" data-step="receipt">4 Code</button>
+  </div>
+
+  <div class="phone">
+    <div class="top">
+      <div class="eyebrow">Subscriptions</div>
+      <h2 class="title" id="screenTitle">Buy plan</h2>
+    </div>
+
+    <div class="wallet">
+      <div class="label">Wallet</div>
+      <div class="bal">12,632 ɃU</div>
+      <div class="sub">1 ɃU = ₦1 · pay with Ƀucks</div>
+    </div>
+
+    <div class="body">
+      <!-- Brands -->
+      <section id="view-brands">
+        <div class="section">Popular in Nigeria</div>
+        <div id="brandList"></div>
+      </section>
+
+      <!-- Plans -->
+      <section id="view-plans" class="hidden">
+        <div class="brand-head" id="planBrandHead"></div>
+        <div class="section">Choose a plan</div>
+        <div id="planList"></div>
+        <div class="summary">
+          <div class="row"><span>Plan</span><strong id="planNameLine">—</strong></div>
+          <div class="row"><span>Usual price</span><span id="marketLine">—</span></div>
+          <div class="row"><span>You pay on Bucks</span><strong id="payLine">—</strong></div>
+          <div class="row"><span>You save</span><span class="save" id="saveLine">—</span></div>
+        </div>
+        <div class="actions">
+          <button class="btn ghost" data-goto="brands">Back</button>
+          <button class="btn primary" id="payBtn">Pay</button>
+        </div>
+      </section>
+
+      <!-- PIN -->
+      <section id="view-pin" class="hidden">
+        <div class="pin-card">
+          <div class="pin-head theme-netflix" id="pinHead">
+            <div class="small">Review</div>
+            <div style="font-size:1.2rem;font-weight:800;margin-top:4px" id="pinBrand">
+              <span class="brand-accent">Netflix</span> · Standard
+            </div>
+            <div style="opacity:.75;font-size:13px;margin-top:2px" id="pinFace">Gift card</div>
+          </div>
+          <div class="pin-body">
+            <div class="row"><span style="color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase">Pay</span><strong id="pinPay" style="font-size:1.2rem">—</strong></div>
+          </div>
+        </div>
+        <div class="section">Enter PIN</div>
+        <div class="dots" id="dots">
+          <div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div>
+        </div>
+        <div class="keys" id="keys"></div>
+        <div class="actions">
+          <button class="btn ghost wide" data-goto="plans">Back</button>
+        </div>
+      </section>
+
+      <!-- Receipt — Bucks invoice ticket, brand-themed -->
+      <section id="view-receipt" class="hidden">
+        <div class="receipt-wrap">
+          <div class="voucher theme-netflix" id="voucher">
+            <div class="voucher-shell">
+              <div class="voucher-body">
+                <div class="voucher-top">
+                  <div>
+                    <div class="voucher-brand">
+                      <div class="logo-mark bucks-mark">
+                        <img src="/brands/bucks-logo.png" alt="Bucks" />
+                      </div>
+                      <div class="voucher-kicker">Ƀucks</div>
+                    </div>
+                    <h3 class="voucher-title" id="receiptTitle">Gift card invoice</h3>
+                  </div>
+                  <span class="status-pill">Paid</span>
+                </div>
+
+                <div class="amount-box">
+                  <div class="lbl">Amount</div>
+                  <div class="bu" id="receiptBu">Ƀ 2,350</div>
+                  <div class="ngn" id="receiptNgn">₦2,350.00</div>
+                </div>
+
+                <div class="meta" id="receiptMeta"></div>
+
+                <div class="code-note">
+                  <div class="k">Redeem code</div>
+                  <div class="v" id="codeText">BUCKS-PREVIEW-NET-9482</div>
+                </div>
+                <p class="voucher-foot">1 ɃU = ₦1. This confirms a completed gift card purchase on Ƀucks.</p>
+              </div>
+
+              <div class="voucher-stub">
+                <div class="dash"></div>
+                <div class="stub-card">
+                  <img id="stubLogo" src="/brands/netflix.svg" alt="" />
+                  <div>
+                    <div class="t1" id="stubBrand">Netflix</div>
+                    <div class="t2" id="stubPlan">Standard · redeem with the code above</div>
+                  </div>
+                </div>
+                <div class="stub-ref" id="stubRef">BU-GC-PREVIEW-9482</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="receipt-actions">
+            <button class="btn share" type="button" id="copyBtn">Copy code</button>
+            <button class="btn pdf" type="button" id="shareBtn">Share</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    /** market = usual official/street monthly price; bucks = what user pays on Bucks (preview markup). */
+    const brands = [
+      {
+        id: 'netflix',
+        name: 'Netflix',
+        blurb: 'Mobile · Basic · Standard · Premium',
+        logo: '/brands/netflix.svg',
+        plans: [
+          { id: 'nf-mobile', name: 'Mobile', detail: '1 phone/tablet · SD · 1 month', market: 2500, bucks: 2350 },
+          { id: 'nf-basic', name: 'Basic', detail: '1 screen · HD · 1 month', market: 4000, bucks: 3750 },
+          { id: 'nf-standard', name: 'Standard', detail: '2 screens · Full HD · 1 month', market: 6500, bucks: 6100 },
+          { id: 'nf-premium', name: 'Premium', detail: '4 screens · 4K · 1 month', market: 8500, bucks: 7990 },
+        ],
+      },
+      {
+        id: 'apple',
+        name: 'Apple Music',
+        blurb: 'Individual · Student · Family',
+        logo: '/brands/apple.svg',
+        plans: [
+          { id: 'am-individual', name: 'Individual', detail: '1 account · 1 month', market: 1600, bucks: 1490 },
+          { id: 'am-student', name: 'Student', detail: 'Verified student · 1 month', market: 900, bucks: 850 },
+          { id: 'am-family', name: 'Family', detail: 'Up to 6 people · 1 month', market: 2500, bucks: 2350 },
+        ],
+      },
+      {
+        id: 'spotify',
+        name: 'Spotify',
+        blurb: 'Individual · Duo · Family',
+        logo: '/brands/spotify.svg',
+        plans: [
+          { id: 'sp-individual', name: 'Individual', detail: '1 account · 1 month', market: 1600, bucks: 1490 },
+          { id: 'sp-duo', name: 'Duo', detail: '2 accounts · 1 month', market: 2100, bucks: 1980 },
+          { id: 'sp-family', name: 'Family', detail: 'Up to 6 accounts · 1 month', market: 2500, bucks: 2350 },
+        ],
+      },
+      {
+        id: 'google',
+        name: 'Google Play',
+        blurb: 'Store credit top-ups',
+        logo: '/brands/googleplay.svg',
+        plans: [
+          { id: 'gp-2k', name: '₦2,000 credit', detail: 'Play Store balance', market: 2000, bucks: 1940 },
+          { id: 'gp-5k', name: '₦5,000 credit', detail: 'Play Store balance', market: 5000, bucks: 4850 },
+          { id: 'gp-10k', name: '₦10,000 credit', detail: 'Play Store balance', market: 10000, bucks: 9700 },
+        ],
+      },
+    ];
+
+    const state = { step: 'brands', brandId: 'netflix', planId: 'nf-standard', pin: '' };
+
+    function brand() { return brands.find(b => b.id === state.brandId); }
+    function plan() {
+      const b = brand();
+      return b.plans.find(p => p.id === state.planId) || b.plans[0];
+    }
+    function selectDefaultPlan(b) {
+      state.planId = (b.plans[2] || b.plans[1] || b.plans[0]).id;
+    }
+
+    function setStep(step) {
+      state.step = step;
+      if (step !== 'pin') state.pin = '';
+      document.querySelectorAll('#tabs .tab').forEach(t => t.classList.toggle('on', t.dataset.step === step));
+      ['brands','plans','pin','receipt'].forEach(s => {
+        document.getElementById('view-' + s).classList.toggle('hidden', s !== step);
+      });
+      const titles = {
+        brands: 'Buy plan',
+        plans: brand().name + ' plans',
+        pin: 'Confirm with PIN',
+        receipt: 'Invoice',
+      };
+      document.getElementById('screenTitle').textContent = titles[step];
+      document.querySelector('.wallet').style.display = step === 'receipt' ? 'none' : '';
+      render();
+    }
+
+    function renderBrands() {
+      const list = document.getElementById('brandList');
+      list.innerHTML = brands.map(b => `
+        <button class="brand ${b.id === state.brandId ? 'active' : ''}" data-id="${b.id}">
+          <div class="brand-row">
+            <div class="mark" title="${b.name}">
+              <img src="${b.logo}" alt="${b.name} logo" width="28" height="28" loading="lazy" />
+            </div>
+            <div>
+              <div class="brand-name">${b.name}</div>
+              <div class="brand-blurb">${b.blurb}</div>
+            </div>
+          </div>
+        </button>
+      `).join('');
+      list.querySelectorAll('.brand').forEach(el => {
+        el.onclick = () => {
+          state.brandId = el.dataset.id;
+          selectDefaultPlan(brand());
+          setStep('plans');
+        };
+      });
+    }
+
+    function renderPlans() {
+      const b = brand();
+      const selected = plan();
+      document.getElementById('planBrandHead').innerHTML = `
+        <img src="${b.logo}" alt="" width="28" height="28" />
+        <div>
+          <div class="name">${b.name}</div>
+          <div class="sub">Pick a plan · prices in ɃU</div>
+        </div>
+      `;
+      document.getElementById('planList').innerHTML = b.plans.map(p => `
+        <button class="plan ${p.id === state.planId ? 'active' : ''}" data-id="${p.id}">
+          <div>
+            <div class="plan-name">${p.name}</div>
+            <div class="plan-meta">${p.detail}</div>
+          </div>
+          <div class="plan-price">
+            <div class="bu">${p.bucks.toLocaleString('en-NG')} ɃU</div>
+            <div class="market">₦${p.market.toLocaleString('en-NG')}</div>
+          </div>
+        </button>
+      `).join('');
+      document.querySelectorAll('#planList .plan').forEach(el => {
+        el.onclick = () => {
+          state.planId = el.dataset.id;
+          renderPlans();
+        };
+      });
+      document.getElementById('planNameLine').textContent = selected.name;
+      document.getElementById('marketLine').textContent = '₦' + selected.market.toLocaleString('en-NG');
+      document.getElementById('payLine').textContent = selected.bucks.toLocaleString('en-NG') + ' ɃU';
+      document.getElementById('saveLine').textContent =
+        '₦' + Math.max(0, selected.market - selected.bucks).toLocaleString('en-NG');
+      document.getElementById('payBtn').textContent =
+        'Pay ' + selected.bucks.toLocaleString('en-NG') + ' ɃU';
+    }
+
+    function renderPin() {
+      const b = brand();
+      const p = plan();
+      const head = document.getElementById('pinHead');
+      head.className = 'pin-head theme-' + b.id;
+      document.getElementById('pinBrand').innerHTML =
+        '<span class="brand-accent">' + b.name + '</span> · ' + p.name;
+      document.getElementById('pinFace').textContent = p.detail;
+      document.getElementById('pinPay').textContent = p.bucks.toLocaleString('en-NG') + ' ɃU';
+      document.querySelectorAll('#dots .dot').forEach((d, i) => d.classList.toggle('on', i < state.pin.length));
+    }
+
+    function renderReceipt() {
+      const b = brand();
+      const p = plan();
+      const code = 'BUCKS-PREVIEW-' + b.id.slice(0, 3).toUpperCase() + '-9482';
+      const invoice = 'BU-GC-' + b.id.slice(0, 3).toUpperCase() + '-9482';
+      const now = new Date().toLocaleString('en-NG', {
+        day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+      });
+
+      document.getElementById('voucher').className = 'voucher theme-' + b.id;
+      document.getElementById('stubLogo').src = b.logo;
+      document.getElementById('receiptTitle').textContent = b.name + ' invoice';
+      document.getElementById('receiptBu').textContent = 'Ƀ ' + p.bucks.toLocaleString('en-NG');
+      document.getElementById('receiptNgn').textContent = '₦' + p.bucks.toLocaleString('en-NG') + '.00';
+      document.getElementById('codeText').textContent = code;
+      document.getElementById('stubBrand').textContent = b.name;
+      document.getElementById('stubPlan').textContent = p.name + ' · ' + p.detail;
+      document.getElementById('stubRef').textContent = invoice;
+
+      const rows = [
+        ['Invoice', invoice],
+        ['Date', now],
+        ['Type', 'Gift card · ' + b.name],
+        ['Plan', p.name],
+        ['Details', p.detail],
+        ['From', 'Ƀucks wallet'],
+      ];
+      document.getElementById('receiptMeta').innerHTML = rows.map(([k, v]) => `
+        <div class="meta-row">
+          <span class="k">${k}</span>
+          <span class="v">${v}</span>
+        </div>
+      `).join('');
+
+    }
+
+    function render() {
+      if (state.step === 'brands') renderBrands();
+      if (state.step === 'plans') renderPlans();
+      if (state.step === 'pin') renderPin();
+      if (state.step === 'receipt') renderReceipt();
+    }
+
+    document.getElementById('payBtn').onclick = () => setStep('pin');
+    document.querySelectorAll('[data-goto]').forEach(btn => {
+      btn.onclick = () => setStep(btn.dataset.goto);
+    });
+    document.querySelectorAll('#tabs .tab').forEach(tab => {
+      tab.onclick = () => setStep(tab.dataset.step);
+    });
+    document.getElementById('copyBtn').onclick = async () => {
+      const text = document.getElementById('codeText').textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        document.getElementById('copyBtn').textContent = 'Copied';
+        setTimeout(() => document.getElementById('copyBtn').textContent = 'Copy code', 1200);
+      } catch {}
+    };
+    document.getElementById('shareBtn').onclick = async () => {
+      const b = brand();
+      const p = plan();
+      const code = document.getElementById('codeText').textContent;
+      const invoice = document.getElementById('stubRef').textContent;
+      const text =
+        'Ƀucks · ' + b.name + ' ' + p.name + '\n' +
+        'Paid ' + p.bucks.toLocaleString('en-NG') + ' ɃU (₦' + p.bucks.toLocaleString('en-NG') + ')\n' +
+        'Redeem code: ' + code + '\n' +
+        'Invoice: ' + invoice + '\n' +
+        '1 ɃU = ₦1';
+      const shareData = {
+        title: 'Ƀucks · ' + b.name + ' invoice',
+        text,
+      };
+      try {
+        if (navigator.share) {
+          await navigator.share(shareData);
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+        const btn = document.getElementById('shareBtn');
+        btn.textContent = 'Copied';
+        setTimeout(() => { btn.textContent = 'Share'; }, 1400);
+      } catch {
+        window.prompt('Copy this to share:', text);
+      }
+    };
+
+    const keys = document.getElementById('keys');
+    keys.innerHTML = '';
+    ['1','2','3','4','5','6','7','8','9','','0','⌫'].forEach(k => {
+      if (!k) { keys.appendChild(document.createElement('div')); return; }
+      const btn = document.createElement('button');
+      btn.className = 'key';
+      btn.textContent = k;
+      btn.onclick = () => {
+        if (k === '⌫') state.pin = state.pin.slice(0, -1);
+        else if (state.pin.length < 4) state.pin += k;
+        renderPin();
+        if (state.pin.length === 4) setTimeout(() => setStep('receipt'), 160);
+      };
+      keys.appendChild(btn);
+    });
+
+    selectDefaultPlan(brand());
+    setStep('brands');
+  </script>
+</body>
+</html>

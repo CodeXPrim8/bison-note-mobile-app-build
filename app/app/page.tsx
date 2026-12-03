@@ -23,6 +23,10 @@ const QRScanner = dynamic(() => import('@/components/qr-scanner'), { loading: ()
 const CelebrantDashboard = dynamic(() => import('@/components/celebrant-dashboard'), { loading: () => pageFallback })
 const BuyBU = dynamic(() => import('@/components/buy-bu'), { loading: () => pageFallback })
 const BuyAirtimeData = dynamic(() => import('@/components/buy-airtime-data'), { loading: () => pageFallback })
+const BuyElectricity = dynamic(() => import('@/components/buy-electricity'), { loading: () => pageFallback })
+const BuyTv = dynamic(() => import('@/components/buy-tv'), { loading: () => pageFallback })
+const BuyInternet = dynamic(() => import('@/components/buy-internet'), { loading: () => pageFallback })
+const BuyGiftCards = dynamic(() => import('@/components/buy-gift-cards'), { loading: () => pageFallback })
 const History = dynamic(() => import('@/components/history'), { loading: () => pageFallback })
 const Invites = dynamic(() => import('@/components/invites'), { loading: () => pageFallback })
 const EventsTickets = dynamic(() => import('@/components/events-tickets'), { loading: () => pageFallback })
@@ -257,6 +261,14 @@ function MobileAppShell() {
                 ? 'Airtime'
                 : currentPage === 'data'
                   ? 'Data'
+                  : currentPage === 'electricity'
+                    ? 'Electricity'
+                    : currentPage === 'tv'
+                      ? 'TV'
+                      : currentPage === 'internet'
+                        ? 'Internet'
+                        : currentPage === 'gift-cards'
+                          ? 'Subscriptions'
               : currentPage === 'send-bu'
                 ? 'Send ɃU'
               : currentPage === 'pos-pay'
@@ -270,7 +282,7 @@ function MobileAppShell() {
                   : currentPage
 
   const guestChrome = true
-  const hideTopBar = currentPage === 'dashboard'
+  const hideTopBar = currentPage === 'dashboard' || currentPage === 'gift-cards'
 
   return (
     <BiometricAppGate>
@@ -318,6 +330,16 @@ function MobileAppShell() {
               )}
               {currentPage === 'data' && (
                 <BuyAirtimeData kind="data" onBack={() => handleNavigate('dashboard')} />
+              )}
+              {currentPage === 'electricity' && (
+                <BuyElectricity onBack={() => handleNavigate('dashboard')} />
+              )}
+              {currentPage === 'tv' && <BuyTv onBack={() => handleNavigate('dashboard')} />}
+              {currentPage === 'internet' && (
+                <BuyInternet onBack={() => handleNavigate('dashboard')} />
+              )}
+              {currentPage === 'gift-cards' && (
+                <BuyGiftCards onBack={() => handleNavigate('dashboard')} />
               )}
               {currentPage === 'history' && <History />}
               {currentPage === 'invites' && <Invites onNavigate={handleNavigate} />}

@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Ticket } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import QRCode from 'qrcode'
+import { useAccount } from '@/components/account-store'
 import { isCheckedInTicket, isEventUpcoming } from '@/lib/events/sale'
 import { ticketQrScanString } from '@/lib/tickets/qr-generator'
 import { TicketAdmitCard } from '@/components/ticket-admit'
@@ -17,6 +18,13 @@ interface TicketRow extends TicketRecord {
   display_status: string
 }
 
+const SNAPSHOT_KEY = 'bu_my_tickets'
+
+function readCachedTickets(): TicketRow[] {
+  const cached = readSessionSnapshot<TicketRow[]>(SNAPSHOT_KEY)
+  return Array.isArray(cached) ? cached : []
+}
+
 export default function MyTickets({
   onNavigate,
   ticketId,
@@ -24,40 +32,41 @@ export default function MyTickets({
   onNavigate?: (page: string) => void
   ticketId?: string
 }) {
-  const [tickets, setTickets] = useState<TicketRow[]>([])
-  const [qrs, setQrs] = useState<Record<string, string>>({})
+  const { userId } = useAccount()
+  const [tickets, setTickets] = useState<TicketRow[]>(() => readCachedTickets())
+  const [selectedQr, setSelectedQr] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [selected, setSelected] = useState<TicketRow | null>(null)
-  const [loaded, setLoaded] = useState(false)
+  const [ready, setReady] = useState(() => readCachedTickets().length > 0)
 
-  useEffect(() => {
-    let cancelled = false
-    async function load() {
-      try {
-        const meRes = await fetch('/api/me', { credentials: 'include' })
-        const me = await meRes.json()
-        const userId = me.status ? String(me.data?.user?.id || '') : ''
-        bindAccountSnapshots(userId || null)
-        if (!cancelled && userId) {
-          const cached = readSessionSnapshot<TicketRow[]>('bu_my_tickets')
-          if (cached?.length) {
-            setTickets(cached)
-            setLoaded(true)
-          }
+  const load = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      bindAccountSnapshots(userId || null)
+      if (!opts?.silent) {
+        const cached = readCachedTickets()
+        if (cached.length) {
+          setTickets(cached)
+          setReady(true)
         }
-        const res = await fetch('/api/tickets/mine', { credentials: 'include' })
+      }
+
+      try {
+        const res = await fetch('/api/tickets/mine', { credentials: 'include', cache: 'no-store' })
         const json = await res.json()
-        if (cancelled) return
-        setLoaded(true)
         if (!json.status) {
-          setTickets([])
-          setMessage(json.message ?? 'Sign in to see tickets.')
+          if (!opts?.silent) {
+            setTickets((current) => {
+              if (!current.length) setMessage(json.message ?? 'Sign in to see tickets.')
+              return current
+            })
+          }
+          setReady(true)
           return
         }
         const list = (json.data ?? []) as TicketRow[]
         setTickets(list)
         setMessage(null)
-        writeSessionSnapshot('bu_my_tickets', list)
+        writeSessionSnapshot(SNAPSHOT_KEY, list)
         setSelected((current) => {
           const wanted = ticketId || current?.id
           if (!wanted) return current
@@ -65,44 +74,76 @@ export default function MyTickets({
           if (match && (isEventUpcoming(match.event) || isCheckedInTicket(match))) return match
           return current
         })
+        setReady(true)
       } catch {
-        if (!cancelled) {
-          setLoaded(true)
+        setReady(true)
+        if (!opts?.silent) {
           setTickets((current) => {
             if (!current.length) setMessage('Could not load tickets')
             return current
           })
         }
       }
-    }
-    void load()
-    const timer = window.setInterval(() => void load(), 8000)
-    return () => {
-      cancelled = true
-      window.clearInterval(timer)
-    }
-  }, [ticketId])
+    },
+    [ticketId, userId],
+  )
 
   useEffect(() => {
-    async function render() {
-      const next: Record<string, string> = {}
-      for (const ticket of tickets) {
-        if (isCheckedInTicket(ticket)) continue
-        if (ticket.qr_code_data || ticket.checkin_code) {
-          next[ticket.id] = await QRCode.toDataURL(ticketQrScanString(ticket), {
-            width: 420,
-            margin: 1,
-            color: { dark: '#111111', light: '#ffffff' },
-          })
-        }
-      }
-      setQrs(next)
+    void load()
+    function onVisible() {
+      if (document.visibilityState === 'visible') void load({ silent: true })
     }
-    if (tickets.length) void render()
-  }, [tickets])
+    document.addEventListener('visibilitychange', onVisible)
+    const timer = window.setInterval(() => void load({ silent: true }), 45_000)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.clearInterval(timer)
+    }
+  }, [load])
 
-  if (!loaded) {
-    return null
+  useEffect(() => {
+    if (!ticketId || selected) return
+    const match = tickets.find((ticket) => ticket.id === ticketId)
+    if (match && (isEventUpcoming(match.event) || isCheckedInTicket(match))) {
+      setSelected(match)
+    }
+  }, [ticketId, tickets, selected])
+
+  // Build QR only for the open pass — list view never shows codes.
+  useEffect(() => {
+    let cancelled = false
+    async function renderSelected() {
+      if (!selected || isCheckedInTicket(selected)) {
+        setSelectedQr(null)
+        return
+      }
+      if (!selected.qr_code_data && !selected.checkin_code) {
+        setSelectedQr(null)
+        return
+      }
+      try {
+        const dataUrl = await QRCode.toDataURL(ticketQrScanString(selected), {
+          width: 420,
+          margin: 1,
+          color: { dark: '#111111', light: '#ffffff' },
+        })
+        if (!cancelled) setSelectedQr(dataUrl)
+      } catch {
+        if (!cancelled) setSelectedQr(null)
+      }
+    }
+    void renderSelected()
+    return () => {
+      cancelled = true
+    }
+  }, [selected])
+
+  if (!ready) {
+    return (
+      <div className="px-4 pb-24 pt-10 text-center">
+        <p className="text-sm text-muted-foreground">Loading tickets…</p>
+      </div>
+    )
   }
 
   const upcoming = tickets.filter((ticket) => isEventUpcoming(ticket.event) || isCheckedInTicket(ticket))
@@ -144,7 +185,14 @@ export default function MyTickets({
         <TicketPass key={ticket.id} ticket={ticket} variant="list" onOpen={() => setSelected(ticket)} />
       ))}
       {selected && (
-        <TicketAdmitCard ticket={selected} qr={qrs[selected.id]} onClose={() => setSelected(null)} />
+        <TicketAdmitCard
+          ticket={selected}
+          qr={selectedQr || undefined}
+          onClose={() => {
+            setSelected(null)
+            setSelectedQr(null)
+          }}
+        />
       )}
     </div>
   )

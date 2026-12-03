@@ -14,7 +14,10 @@ import {
   QrCode,
   Smartphone,
   Ticket,
+  Globe,
+  Tv,
   Wifi,
+  Zap,
 } from 'lucide-react'
 import { SprayCash } from '@/components/icons/spray-cash'
 import { useAccount, useWalletPulse } from '@/components/account-store'
@@ -357,35 +360,41 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             </button>
           ))}
         </div>
-        <div className="mt-2 grid grid-cols-2 gap-2 sm:mt-3 sm:gap-3">
+        <div className="mt-2 grid grid-cols-5 gap-1.5 sm:mt-3 sm:gap-2">
           {[
-            { label: 'Airtime', page: 'airtime', Icon: Smartphone },
-            { label: 'Data', page: 'data', Icon: Wifi },
-          ].map(({ label, page, Icon }) => {
-            const vtuOpen = process.env.NEXT_PUBLIC_VTU_ENABLED === 'true' || process.env.NEXT_PUBLIC_VTU_ENABLED === '1'
+            // VTU tiles stay locked until live go-live. More → gift cards is open for preview.
+            { label: 'Airtime', page: 'airtime', Icon: Smartphone, comingSoon: true },
+            { label: 'Data', page: 'data', Icon: Wifi, comingSoon: true },
+            { label: 'Power', page: 'electricity', Icon: Zap, comingSoon: true },
+            { label: 'TV', page: 'tv', Icon: Tv, comingSoon: true },
+            { label: 'More', page: 'gift-cards', Icon: Globe, comingSoon: false, forceOpen: true },
+          ].map(({ label, page, Icon, comingSoon, forceOpen }) => {
+            const vtuOpen =
+              process.env.NEXT_PUBLIC_VTU_ENABLED === 'true' || process.env.NEXT_PUBLIC_VTU_ENABLED === '1'
+            const open = forceOpen === true || (vtuOpen && !comingSoon)
             return (
-            <button
-              key={label}
-              type="button"
-              disabled={!vtuOpen}
-              onClick={() => {
-                if (!vtuOpen) return
-                onNavigate(page)
-              }}
-              className={`bu-glass-soft flex items-center gap-2 rounded-xl px-2.5 py-2 text-left sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-3 ${
-                vtuOpen ? 'bu-press' : 'cursor-default opacity-80'
-              }`}
-            >
-              <span className="bu-well-navy flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-10 sm:w-10 sm:rounded-xl">
-                <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-xs font-semibold sm:text-sm">{label}</span>
-                <span className="text-[10px] text-neutral-500 sm:text-[11px]">
-                  {vtuOpen ? 'Buy with ɃU' : 'Coming soon'}
+              <button
+                key={label}
+                type="button"
+                disabled={!open}
+                onClick={() => {
+                  if (!open) return
+                  onNavigate(page)
+                }}
+                className={`bu-glass-soft flex flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-center sm:gap-2 sm:rounded-2xl sm:px-2 sm:py-3 ${
+                  open ? 'bu-press' : 'cursor-default opacity-80'
+                }`}
+              >
+                <span className="bu-well-navy flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-10 sm:w-10 sm:rounded-xl">
+                  <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 </span>
-              </span>
-            </button>
+                <span className="min-w-0">
+                  <span className="block text-[10px] font-semibold sm:text-xs">{label}</span>
+                  <span className="text-[9px] text-neutral-500 sm:text-[10px]">
+                    {open ? 'ɃU' : 'Soon'}
+                  </span>
+                </span>
+              </button>
             )
           })}
         </div>

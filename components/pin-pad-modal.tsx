@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   AlertTriangle,
   CircleHelp,
@@ -21,6 +22,8 @@ import {
 } from '@/lib/auth/biometric'
 import { pickPinSecurityTip, type PinTipIcon, type PinTipKind } from '@/lib/auth/pin-tips'
 import { BankLogo } from '@/components/bank-logo'
+import { NetworkLogo } from '@/components/network-logo'
+import { giftCardTheme, type GiftCardBrandId } from '@/lib/vtu/gift-cards'
 import { SeasonAtmosphere } from '@/components/season/season-atmosphere'
 import {
   resolveSeasonalGreeting,
@@ -28,7 +31,32 @@ import {
   type SeasonalGreeting,
 } from '@/lib/seasonal-greeting'
 
-const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'] as const
+type PinKey = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '' | 'del'
+
+const DIGITS: Array<'0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'> = [
+  '1',
+  '2',
+  '3',
+  '4',
+  '5',
+  '6',
+  '7',
+  '8',
+  '9',
+  '0',
+]
+
+/** Same 3×4 grid shape; only digit slots are scrambled. Bottom-left stays empty, delete stays put. */
+function scramblePinKeys(): PinKey[] {
+  const digits = [...DIGITS]
+  for (let i = digits.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1))
+    const tmp = digits[i]
+    digits[i] = digits[j]
+    digits[j] = tmp
+  }
+  return [...digits.slice(0, 9), '', digits[9], 'del']
+}
 
 function TipIcon({ name }: { name: PinTipIcon }) {
   const className = 'h-4 w-4'
@@ -50,6 +78,11 @@ export type PinTransactionDetails = {
   bankName?: string
   accountNumber?: string
   handle?: string
+  /** VTU network id — shows carrier logo instead of letter avatar. */
+  networkId?: string
+  /** Gift-card brand — Netflix-style review chrome. */
+  giftBrandId?: GiftCardBrandId
+  giftBrandLogo?: string
 }
 
 function prettyPersonName(raw: string) {
@@ -108,10 +141,12 @@ export function PinPadModal({
   const [availability, setAvailability] = useState<BiometricAvailability | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [pressedKey, setPressedKey] = useState<string | null>(null)
+  const [keys, setKeys] = useState<PinKey[]>(() => scramblePinKeys())
   const [tipSalt, setTipSalt] = useState(0)
   const [greeting, setGreeting] = useState<SeasonalGreeting>(() => resolveSeasonalGreeting())
   const [sloganOffset, setSloganOffset] = useState(0)
   const [sloganFade, setSloganFade] = useState(true)
+  const [mounted, setMounted] = useState(false)
   const submittingRef = useRef(false)
 
   const tip = useMemo(() => pickPinSecurityTip(tipKind, tipSalt || 1), [tipKind, tipSalt])
@@ -134,6 +169,7 @@ export function PinPadModal({
       submittingRef.current = false
       return
     }
+    setKeys(scramblePinKeys())
     setTipSalt(Date.now())
     setGreeting(resolveSeasonalGreeting())
     setSloganOffset(0)
@@ -179,7 +215,11 @@ export function PinPadModal({
     }
   }, [busy])
 
-  if (!open) return null
+  useEffect(() => {
+    setMounted(true)
+  }, [])
+
+  if (!open || !mounted) return null
 
   const showFace = Boolean(biometric && isFaceUnlockPreferred() && availability?.available)
   const locked = busy || faceBusy || submitting
@@ -199,7 +239,7 @@ export function PinPadModal({
     }
   }
 
-  function press(key: (typeof KEYS)[number]) {
+  function press(key: PinKey) {
     if (busy || faceBusy || submittingRef.current) return
     if (key === '') return
     setPressedKey(key)
@@ -228,8 +268,8 @@ export function PinPadModal({
     }
   }
 
-  return (
-    <div className="fixed inset-0 z-[110] flex justify-center bg-[#07101f]">
+  return createPortal(
+    <div className="fixed inset-0 z-[220] flex justify-center bg-[#07101f]">
       <button
         type="button"
         aria-label="Close PIN pad"
@@ -368,47 +408,80 @@ export function PinPadModal({
             ) : (
               <div className="mt-2 flex min-h-0 flex-1 flex-col">
                 <div
-                  className="flex min-h-0 flex-1 flex-col justify-between rounded-[24px] border px-3.5 py-3 shadow-[0_18px_48px_rgba(7,16,31,0.32)] sm:px-4 sm:py-3.5"
+                  className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden rounded-[24px] border px-3.5 py-3 shadow-[0_18px_48px_rgba(7,16,31,0.32)] sm:px-4 sm:py-3.5"
                   style={{
                     borderColor: 'rgba(244,247,255,0.55)',
                     background:
                       'linear-gradient(180deg, rgba(255,255,255,0.97) 0%, rgba(232,231,247,0.95) 100%)',
                   }}
                 >
-                  <div className="min-h-0">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#2f7bff]">
-                      Review receiver
-                    </p>
+                  <p className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#2f7bff]">
+                    Review receiver
+                  </p>
 
-                    <div className="mt-2 rounded-[20px] bg-[#07101f] p-3 text-white shadow-[0_16px_32px_rgba(7,16,31,0.28)]">
-                      <div className="flex items-start gap-2.5">
-                        {details?.bankCode || details?.bankName ? (
-                          <BankLogo
-                            bankCode={details.bankCode}
-                            bankName={details.bankName}
-                            className="h-10 w-10"
-                          />
-                        ) : (
-                          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#2f7bff] text-base font-semibold text-white">
-                            {(details?.recipient || 'B').trim().charAt(0).toUpperCase()}
-                          </span>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[1.05rem] font-semibold leading-tight tracking-tight">
-                            {prettyPersonName(details?.recipient || subtitle || 'Receiver')}
+                  <div
+                    className="relative shrink-0 overflow-hidden rounded-[20px] p-3 text-white shadow-[0_16px_32px_rgba(7,16,31,0.28)]"
+                    style={
+                      details?.giftBrandId
+                        ? (() => {
+                            const theme = giftCardTheme(details.giftBrandId)
+                            return {
+                              background: `radial-gradient(120% 80% at 100% 0%, ${theme.glow} 0%, transparent 55%), linear-gradient(165deg, ${theme.ticketA} 0%, ${theme.ticketC} 100%)`,
+                              boxShadow: `inset 0 0 0 1px ${theme.accent}38`,
+                            }
+                          })()
+                        : { background: '#07101f' }
+                    }
+                  >
+                    <div className="relative flex items-start gap-2.5">
+                      {details?.giftBrandLogo ? (
+                        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white/95 p-1.5">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={details.giftBrandLogo} alt="" className="h-full w-full object-contain" />
+                        </span>
+                      ) : details?.networkId ? (
+                        <NetworkLogo networkId={details.networkId} className="h-10 w-10" />
+                      ) : details?.bankCode || details?.bankName ? (
+                        <BankLogo
+                          bankCode={details.bankCode}
+                          bankName={details.bankName}
+                          className="h-10 w-10"
+                        />
+                      ) : (
+                        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#2f7bff] text-base font-semibold text-white">
+                          {(details?.recipient || 'B').trim().charAt(0).toUpperCase()}
+                        </span>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className="truncate text-[1.05rem] font-semibold leading-tight tracking-tight"
+                          style={
+                            details?.giftBrandId
+                              ? { color: giftCardTheme(details.giftBrandId).accent }
+                              : undefined
+                          }
+                        >
+                          {prettyPersonName(details?.recipient || subtitle || 'Receiver')}
+                        </p>
+                        {details?.handle ? (
+                          <p className="mt-0.5 truncate text-[12px] text-white/70">
+                            @{details.handle.replace(/^@/, '')}
                           </p>
-                          {details?.handle ? (
-                            <p className="mt-0.5 truncate text-[12px] text-white/70">
-                              @{details.handle.replace(/^@/, '')}
-                            </p>
-                          ) : null}
-                        </div>
+                        ) : details?.destination && details?.giftBrandId ? (
+                          <p className="mt-0.5 truncate text-[12px] text-white/70">{details.destination}</p>
+                        ) : null}
                       </div>
+                    </div>
 
-                      <div className="mt-2.5 grid grid-cols-2 gap-2">
+                    {!details?.giftBrandId ? (
+                      <div className="relative mt-2.5 grid grid-cols-2 gap-2">
                         <div className="rounded-2xl bg-white/10 px-2.5 py-2">
                           <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#22e0ff]/80">
-                            {details?.bankName || details?.destination ? 'Bank' : 'Via'}
+                            {details?.networkId
+                              ? 'Network'
+                              : details?.bankName || details?.destination
+                                ? 'Bank'
+                                : 'Via'}
                           </p>
                           <p className="mt-1 truncate text-[12px] font-semibold leading-snug text-white">
                             {details?.bankName || details?.destination || 'Ƀucks'}
@@ -416,34 +489,33 @@ export function PinPadModal({
                         </div>
                         <div className="rounded-2xl bg-white/10 px-2.5 py-2">
                           <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#22e0ff]/80">
-                            Account
+                            {details?.networkId ? 'Number' : 'Account'}
                           </p>
                           <p className="mt-1 font-mono text-[13px] font-semibold tracking-wide text-white">
                             {formatAccountReview(details?.accountNumber) || details?.handle || 'Wallet'}
                           </p>
                         </div>
                       </div>
-                    </div>
-
-                    <div className="mt-3">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#0b1733]/40">
-                        Amount
-                      </p>
-                      {details?.amount ? (
-                        <p className="mt-0.5 text-[clamp(1.7rem,6.5dvh,2.25rem)] font-bold leading-[1.05] tracking-tight text-[#07101f]">
-                          {details.amount}
-                        </p>
-                      ) : null}
-                      {details?.amountHint ? (
-                        <p className="mt-1 text-[13px] font-medium text-[#0b1733]/60">{details.amountHint}</p>
-                      ) : null}
-                      {details?.note ? (
-                        <p className="mt-1.5 line-clamp-1 text-[12px] leading-snug text-[#0b1733]/50">{details.note}</p>
-                      ) : null}
-                    </div>
+                    ) : null}
                   </div>
 
-                  <p className="mt-2 shrink-0 text-[11px] font-medium text-[#0b1733]/42">
+                  <div className="min-h-0 shrink space-y-1">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#0b1733]/40">
+                      Amount
+                    </p>
+                    {details?.amount ? (
+                      <p className="text-[clamp(1.45rem,4.8dvh,2rem)] font-bold leading-none tracking-tight text-[#07101f]">
+                        {details.amount}
+                      </p>
+                    ) : null}
+                    {details?.amountHint ? (
+                      <p className="text-[12px] font-medium leading-snug text-[#0b1733]/60">
+                        {details.amountHint}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <p className="mt-auto shrink-0 text-[11px] font-medium leading-normal text-[#0b1733]/45">
                     Enter PIN below to confirm.
                   </p>
                 </div>
@@ -512,13 +584,13 @@ export function PinPadModal({
 
           <div className="mt-0 flex w-full shrink-0 flex-col">
             <div className="mx-auto grid w-full max-w-sm grid-cols-3 gap-x-2 gap-y-1 sm:gap-x-3">
-              {KEYS.map((key, index) => {
+              {keys.map((key, index) => {
                 if (key === '') return <div key={`spacer-${index}`} />
                 const isPressed = pressedKey === key
                 const isDel = key === 'del'
                 return (
                   <button
-                    key={key}
+                    key={`${key}-${index}`}
                     type="button"
                     disabled={locked}
                     onClick={() => press(key)}
@@ -552,6 +624,7 @@ export function PinPadModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

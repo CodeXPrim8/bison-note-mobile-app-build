@@ -55,7 +55,7 @@ export function walletDirection(input: {
     return 'credit'
   }
   if (
-    /withdraw|send to bank|sent Ƀu|sent bu|^sent |purchase|bought ticket|tip to |tip sent|event spray to|^airtime |^data |pos payment|pos ·/.test(
+    /withdraw|send to bank|sent Ƀu|sent bu|^sent |purchase|bought ticket|tip to |tip sent|event spray to|^airtime |^data |^electricity |^tv |^internet |^smsclone |pos payment|pos ·/.test(
       desc,
     )
   ) {
@@ -102,7 +102,7 @@ export function historyBucket(input: {
   if (
     type === 'purchase' ||
     type === 'ticket_purchase' ||
-    /ticket purchase|bought ticket|^airtime |^data /.test(desc)
+    /ticket purchase|bought ticket|^airtime |^data |^electricity |^tv |^internet |^smsclone /.test(desc)
   ) {
     return 'purchase'
   }
