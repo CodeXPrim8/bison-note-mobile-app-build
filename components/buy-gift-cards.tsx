@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { ArrowLeft, Check, Delete } from 'lucide-react'
 import { GiftCardInvoiceCard, giftCardShareText, type GiftCardInvoiceData } from '@/components/gift-card-invoice'
 import { useAccount } from '@/components/account-store'
@@ -91,18 +91,6 @@ export default function BuyGiftCards({ onBack }: { onBack?: () => void }) {
       setPinBusy(false)
     }
   }
-
-  useEffect(() => {
-    if (step !== 'pin') return
-    if (pin.length < 4 || pin.length > 6 || pinBusy || submittingRef.current) return
-    // Wait briefly so 6-digit PINs can finish typing after the 4th digit.
-    const delay = pin.length === 6 ? 120 : 600
-    const timer = window.setTimeout(() => {
-      void pay(pin)
-    }, delay)
-    return () => window.clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- submit when PIN is complete (4–6)
-  }, [pin, step, pinBusy])
 
   function pressKey(key: (typeof PIN_KEYS)[number]) {
     if (pinBusy || key === '') return
@@ -415,19 +403,32 @@ export default function BuyGiftCards({ onBack }: { onBack?: () => void }) {
             className="mt-auto flex min-h-0 flex-col"
             style={{ paddingTop: 'clamp(0.55rem, 2dvh, 1rem)' }}
           >
-            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-neutral-500">Enter PIN</p>
+            <p className="text-center text-[10px] font-bold uppercase tracking-[0.2em] text-neutral-500">
+              Enter PIN
+            </p>
             <div
-              className="flex justify-center gap-2 sm:gap-2.5"
-              style={{ marginTop: 'clamp(0.4rem, 1.2dvh, 0.65rem)', marginBottom: 'clamp(0.4rem, 1.2dvh, 0.65rem)' }}
+              className="flex w-full max-w-[22rem] justify-between self-center px-[clamp(0.5rem,3vw,1.5rem)]"
+              style={{
+                marginTop: 'clamp(0.55rem, 1.4dvh, 0.8rem)',
+                marginBottom: 'clamp(0.45rem, 1.2dvh, 0.7rem)',
+              }}
             >
-              {Array.from({ length: 6 }).map((_, index) => (
-                <span
-                  key={index}
-                  className={`h-2.5 w-2.5 rounded-full transition ${
-                    index < pin.length ? 'bg-[#2f7bff]' : 'bg-[#0b1733]/15'
-                  }`}
-                />
-              ))}
+              {Array.from({ length: 6 }).map((_, index) => {
+                const filled = index < pin.length
+                const active = index === pin.length && pin.length < 6
+                return (
+                  <span
+                    key={index}
+                    className={`aspect-square h-[clamp(1.05rem,3.8dvh,1.45rem)] w-[clamp(1.05rem,3.8dvh,1.45rem)] rounded-full border-[2.5px] transition-all duration-150 ${
+                      filled
+                        ? 'scale-110 border-[#2f7bff] bg-[#2f7bff] shadow-[0_0_0_3px_rgba(47,123,255,0.16)]'
+                        : active
+                          ? 'border-[#2f7bff] bg-transparent shadow-[0_0_0_3px_rgba(47,123,255,0.12)]'
+                          : 'border-[#0b1733]/20 bg-transparent'
+                    }`}
+                  />
+                )
+              })}
             </div>
 
             {pinError ? (
@@ -458,19 +459,15 @@ export default function BuyGiftCards({ onBack }: { onBack?: () => void }) {
 
             <button
               type="button"
-              disabled={pinBusy}
-              onClick={() => {
-                setStep('plans')
-                setPin('')
-                setPinError(null)
-              }}
-              className="bu-press w-full rounded-full bg-black/5 text-sm font-bold text-[#07101f] disabled:opacity-50"
+              disabled={pinBusy || pin.length < 4}
+              onClick={() => void pay(pin)}
+              className="bu-press w-full rounded-full bg-[#0b1733] text-sm font-bold text-white disabled:opacity-40"
               style={{
                 marginTop: 'clamp(0.4rem, 1.2dvh, 0.65rem)',
                 paddingBlock: 'clamp(0.65rem, 1.6dvh, 0.85rem)',
               }}
             >
-              Back
+              {pinBusy ? 'Confirming…' : 'Enter'}
             </button>
           </div>
         </div>
@@ -540,14 +537,15 @@ function Header({
           {title}
         </h1>
       </div>
-      {onBack && title !== 'Confirm with PIN' ? (
+      {onBack ? (
         <button
           type="button"
           onClick={onBack}
           className="bu-press inline-flex items-center gap-1 rounded-full bg-black/5 px-3 py-2 text-sm font-semibold text-[#0b1733]/80"
+          aria-label="Back"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back
+          {compact ? null : <span>Back</span>}
         </button>
       ) : null}
     </div>
