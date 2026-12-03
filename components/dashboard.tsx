@@ -362,16 +362,16 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         </div>
         <div className="mt-2 grid grid-cols-5 gap-1.5 sm:mt-3 sm:gap-2">
           {[
-            // VTU tiles stay locked until live go-live. More → gift cards is open for preview.
+            // VTU tiles (including More / gift cards) stay locked until live go-live.
             { label: 'Airtime', page: 'airtime', Icon: Smartphone, comingSoon: true },
             { label: 'Data', page: 'data', Icon: Wifi, comingSoon: true },
             { label: 'Power', page: 'electricity', Icon: Zap, comingSoon: true },
             { label: 'TV', page: 'tv', Icon: Tv, comingSoon: true },
-            { label: 'More', page: 'gift-cards', Icon: Globe, comingSoon: false, forceOpen: true },
+            { label: 'More', page: 'gift-cards', Icon: Globe, comingSoon: true },
           ].map(({ label, page, Icon, comingSoon, forceOpen }) => {
             const vtuOpen =
               process.env.NEXT_PUBLIC_VTU_ENABLED === 'true' || process.env.NEXT_PUBLIC_VTU_ENABLED === '1'
-            const open = forceOpen === true || (vtuOpen && !comingSoon)
+            const open = Boolean(forceOpen) || (vtuOpen && !comingSoon)
             return (
               <button
                 key={label}
