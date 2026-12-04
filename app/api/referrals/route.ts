@@ -9,6 +9,7 @@ import {
   applyReferralCode,
   ensureReferralCode,
   getReferralStats,
+  maybeSettleReferralReward,
   normalizeCode,
   settlePendingForReferrer,
 } from '@/lib/referrals'
@@ -34,7 +35,8 @@ export async function GET() {
     const userId = await liveUserId()
     const db = tryCreateAdminClient() ?? createDataClient()
     await ensureReferralCode(db, userId)
-    // Backfill rewards if a friend already qualified but payout was missed.
+    // Settle this user as referee (if they just qualified) and as referrer (missed friend payouts).
+    await maybeSettleReferralReward(db, userId).catch(() => null)
     await settlePendingForReferrer(db, userId).catch(() => 0)
     const stats = await getReferralStats(db, userId)
     return successResponse(stats)

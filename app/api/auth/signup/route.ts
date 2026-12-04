@@ -11,7 +11,7 @@ import { isSupabaseConfigured } from '@/lib/env'
 import { attachBuSession, writeBuSession } from '@/lib/auth/bu-session'
 import { liveAccountExistsForPhone } from '@/lib/auth/legacy-login'
 import { ensureLiveBuUser } from '@/lib/auth/live-user'
-import { applyReferralCode, ensureReferralCode } from '@/lib/referrals'
+import { ensureReferralCode, tryLinkReferralQuietly } from '@/lib/referrals'
 
 const schema = z.object({
   display_name: z.string().min(2).max(80),
@@ -180,9 +180,7 @@ export async function POST(request: Request) {
       const liveId = live.ok ? live.userId : createdUser.id
       try {
         await ensureReferralCode(admin, liveId)
-        if (body.referral_code?.trim()) {
-          await applyReferralCode(admin, liveId, body.referral_code)
-        }
+        await tryLinkReferralQuietly(admin, liveId, body.referral_code)
       } catch (referralError) {
         console.error('signup referral apply failed', referralError)
       }
@@ -276,9 +274,7 @@ export async function POST(request: Request) {
         // Prefer service-role client so RLS on referral tables cannot drop the invite link.
         const referralDb = admin ?? db
         await ensureReferralCode(referralDb, liveId)
-        if (body.referral_code?.trim()) {
-          await applyReferralCode(referralDb, liveId, body.referral_code)
-        }
+        await tryLinkReferralQuietly(referralDb, liveId, body.referral_code)
       } catch (referralError) {
         // Account stays valid even if referral bonus cannot be applied.
         console.error('signup referral apply failed', referralError)

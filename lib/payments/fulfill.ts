@@ -108,6 +108,14 @@ export async function fulfillSuccessfulPayment(reference: string): Promise<{
           description: 'Wallet top-up',
           metadata: { ...meta, payment_id: payment.id, reference },
         })
+      } else {
+        // credit_wallet bypasses moveLiveWallet — still settle referral if friend now qualifies.
+        try {
+          const { maybeSettleReferralReward } = await import('@/lib/referrals')
+          await maybeSettleReferralReward(admin, depositUserId)
+        } catch (error) {
+          console.error('referral settle after deposit fulfill failed', error)
+        }
       }
     }
     const { data: updated } = await admin

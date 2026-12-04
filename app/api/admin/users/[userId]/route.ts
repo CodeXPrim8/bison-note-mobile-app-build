@@ -3,6 +3,7 @@ import { handleRouteError, successResponse, ApiError } from '@/lib/api/errors'
 import { requireAdmin } from '@/lib/admin/session'
 import { upsertUserControl, writeAdminAudit } from '@/lib/admin/platform'
 import { getAccountRoles, enableAccountRole, setAccountRoleFlag } from '@/lib/account/roles'
+import { getAdminUserReferralSummary } from '@/lib/admin/referrals'
 import { getAdminUser } from '@/lib/admin/users'
 import { getBuNairaValue } from '@/lib/bu-rate'
 import { normalizePhone } from '@/lib/phone'
@@ -29,9 +30,17 @@ export async function GET(_request: Request, context: { params: Promise<{ userId
     const { userId } = await context.params
     const listed = await getAdminUser(db, userId)
     if (!listed) throw new ApiError(404, 'NOT_FOUND', 'User not found')
-    const [txRes, roles] = await Promise.all([
+    const [txRes, roles, referrals] = await Promise.all([
       db.from('bu_transactions').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(80),
       getAccountRoles(userId),
+      getAdminUserReferralSummary(db, userId).catch(() => ({
+        code: null,
+        reward_bu: 1000,
+        qualify_bu: 3000,
+        earned_bu: 0,
+        referred_count: 0,
+        referrer: null,
+      })),
     ])
     const naira = listed.naira
     const rate = getBuNairaValue()
@@ -66,6 +75,7 @@ export async function GET(_request: Request, context: { params: Promise<{ userId
         deleted_at: listed.deleted_at,
         note: listed.note,
       },
+      referrals,
       transactions: txRes.error ? [] : (txRes.data ?? []),
     })
   } catch (error) {

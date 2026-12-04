@@ -76,6 +76,7 @@ type SenderPreview = {
   phone: string | null
   send_count: number
   total_bu: number
+  total_naira?: number
   active_days: number
 }
 
@@ -272,9 +273,9 @@ export default function SuperAdminPage() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-xs uppercase tracking-wider text-muted-foreground">Power users</p>
-            <h2 className="text-lg font-semibold">Top senders · last 30 days</h2>
+            <h2 className="text-lg font-semibold">Top movers · last 30 days</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              People sending ɃU the most (transfers, tips, sprays) — not bank withdrawals.
+              Ranked by total volume (peer ɃU + send-to-bank).
             </p>
           </div>
           <Button asChild variant="outline" size="sm">
@@ -302,16 +303,18 @@ export default function SuperAdminPage() {
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="font-semibold">{row.send_count} sends</p>
+                  <p className="font-semibold">{row.send_count} moves</p>
                   <p className="text-xs text-muted-foreground">
-                    {row.total_bu.toLocaleString('en-NG', { maximumFractionDigits: 2 })} ɃU
+                    {typeof row.total_naira === 'number'
+                      ? formatNaira(row.total_naira)
+                      : `${row.total_bu.toLocaleString('en-NG', { maximumFractionDigits: 2 })} ɃU`}
                   </p>
                 </div>
               </Link>
             ))}
           </div>
         ) : (
-          <p className="mt-4 text-sm text-muted-foreground">No peer sends in the last 30 days yet.</p>
+          <p className="mt-4 text-sm text-muted-foreground">No outbound moves in the last 30 days yet.</p>
         )}
       </Card>
 

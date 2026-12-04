@@ -69,15 +69,25 @@ export async function getReferralStats(db: SupabaseClient, userId: string) {
     .filter(Boolean)
   const nameById = new Map<string, string>()
   if (refereeIds.length) {
-    const profiles = await db
-      .from('profiles')
-      .select('id, display_name, phone')
-      .in('id', refereeIds)
-    for (const row of (profiles.data ?? []) as Array<Record<string, unknown>>) {
+    const [usersRes, profilesRes] = await Promise.all([
+      db
+        .from('users')
+        .select('id, first_name, last_name, account_name, phone_number, phone')
+        .in('id', refereeIds),
+      db.from('profiles').select('id, display_name, phone, phone_e164').in('id', refereeIds),
+    ])
+    for (const row of (usersRes.data ?? []) as Array<Record<string, unknown>>) {
       const id = String(row.id ?? '')
-      const name = String(row.display_name ?? '').trim()
-      const phone = String(row.phone ?? '').trim()
       if (!id) continue
+      const name = String(row.account_name ?? `${row.first_name ?? ''} ${row.last_name ?? ''}`).trim()
+      const phone = String(row.phone_number ?? row.phone ?? '').trim()
+      nameById.set(id, name || (phone ? `Friend ···${phone.slice(-4)}` : 'Friend'))
+    }
+    for (const row of (profilesRes.data ?? []) as Array<Record<string, unknown>>) {
+      const id = String(row.id ?? '')
+      if (!id || nameById.has(id)) continue
+      const name = String(row.display_name ?? '').trim()
+      const phone = String(row.phone_e164 ?? row.phone ?? '').trim()
       nameById.set(id, name || (phone ? `Friend ···${phone.slice(-4)}` : 'Friend'))
     }
   }
@@ -102,63 +112,102 @@ export async function getReferralStats(db: SupabaseClient, userId: string) {
   }
 }
 
-async function refereeActivityBu(db: SupabaseClient, refereeId: string) {
-  const ledger = await db
-    .from('bu_wallet_ledger')
-    .select('naira, direction, type, metadata')
-    .eq('user_id', refereeId)
-    .order('created_at', { ascending: false })
-    .limit(1000)
+function asMeta(value: unknown): Record<string, unknown> {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>
+  return {}
+}
 
-  if (!ledger.error && ledger.data) {
-    let fundedBu = 0
-    let spentBu = 0
-    for (const row of ledger.data as Array<Record<string, unknown>>) {
-      const naira = Number(row.naira ?? 0)
-      if (!Number.isFinite(naira) || naira <= 0) continue
-      const bu = buFromNaira(naira)
-      const type = String(row.type ?? '')
-      const direction = String(row.direction ?? '')
-      const meta = (row.metadata && typeof row.metadata === 'object' ? row.metadata : {}) as Record<
-        string,
-        unknown
-      >
-      const requested = String(meta.requested_type ?? '')
-      if (direction === 'credit' && (type === 'deposit' || requested === 'deposit')) {
-        fundedBu += bu
-      }
-      if (direction === 'debit') {
-        spentBu += bu
-      }
-    }
-    return { fundedBu, spentBu }
-  }
+function isDepositCredit(type: string, meta: Record<string, unknown>, direction?: string) {
+  const requested = String(meta.requested_type ?? meta.kind ?? '').toLowerCase()
+  const t = type.toLowerCase()
+  const dir = String(direction ?? '').toLowerCase()
+  if (dir && dir !== 'credit') return false
+  return (
+    t === 'deposit' ||
+    requested === 'deposit' ||
+    requested === 'wallet_topup' ||
+    requested === 'bank_topup'
+  )
+}
 
-  const txs = await db
-    .from('bu_transactions')
-    .select('amount, type, metadata')
-    .eq('user_id', refereeId)
-    .limit(400)
+function isSpendDebit(type: string, meta: Record<string, unknown>, direction?: string) {
+  const t = type.toLowerCase()
+  const dir = String(direction ?? meta.direction ?? '').toLowerCase()
+  if (dir === 'debit') return true
+  return ['withdrawal', 'spray', 'purchase', 'ticket_purchase', 'pos_sale', 'bu_transfer', 'wallet_debit'].includes(t)
+}
+
+function fundKey(row: Record<string, unknown>, prefix: string) {
+  const meta = asMeta(row.metadata)
+  const ref = String(row.reference ?? meta.reference ?? meta.payment_id ?? meta.move_id ?? '').trim()
+  if (ref) return `ref:${ref}`
+  return `${prefix}:${String(row.id ?? '')}`
+}
+
+/** Funded (top-ups) and spent (outbound) ɃU for referral qualification. Merges ledger + transactions. */
+export async function refereeActivityBu(db: SupabaseClient, refereeId: string) {
+  const [ledgerRes, txRes] = await Promise.all([
+    db
+      .from('bu_wallet_ledger')
+      .select('id, naira, direction, type, metadata, reference')
+      .eq('user_id', refereeId)
+      .order('created_at', { ascending: false })
+      .limit(2000),
+    db
+      .from('bu_transactions')
+      .select('id, amount, type, metadata')
+      .eq('user_id', refereeId)
+      .order('created_at', { ascending: false })
+      .limit(1000),
+  ])
+
   let fundedBu = 0
   let spentBu = 0
-  for (const row of (txs.data ?? []) as Array<Record<string, unknown>>) {
+  const seenFund = new Set<string>()
+  const seenSpend = new Set<string>()
+
+  for (const row of (ledgerRes.error ? [] : (ledgerRes.data ?? [])) as Array<Record<string, unknown>>) {
+    const naira = Number(row.naira ?? 0)
+    if (!Number.isFinite(naira) || naira <= 0) continue
+    const bu = buFromNaira(naira)
+    const type = String(row.type ?? '')
+    const direction = String(row.direction ?? '')
+    const meta = asMeta(row.metadata)
+    if (isDepositCredit(type, meta, direction)) {
+      const key = fundKey(row, 'L')
+      if (seenFund.has(key)) continue
+      seenFund.add(key)
+      fundedBu += bu
+    }
+    if (direction === 'debit') {
+      const key = `L:${String(row.id ?? fundKey(row, 'Ls'))}`
+      if (seenSpend.has(key)) continue
+      seenSpend.add(key)
+      spentBu += bu
+    }
+  }
+
+  for (const row of (txRes.error ? [] : (txRes.data ?? [])) as Array<Record<string, unknown>>) {
     const naira = Math.abs(Number(row.amount ?? 0))
     if (!Number.isFinite(naira) || naira <= 0) continue
     const bu = buFromNaira(naira)
     const type = String(row.type ?? '')
-    const meta = (row.metadata && typeof row.metadata === 'object' ? row.metadata : {}) as Record<
-      string,
-      unknown
-    >
-    const direction = String(meta.direction ?? '')
-    if (type === 'deposit' || String(meta.requested_type ?? '') === 'deposit') {
+    const meta = asMeta(row.metadata)
+    if (isDepositCredit(type, meta, 'credit')) {
+      const key = fundKey(row, 'T')
+      if (seenFund.has(key)) continue
+      seenFund.add(key)
       fundedBu += bu
       continue
     }
-    if (direction === 'debit' || ['withdrawal', 'spray', 'purchase', 'ticket_purchase', 'pos_sale'].includes(type)) {
+    if (isSpendDebit(type, meta)) {
+      const key = fundKey(row, 'Ts')
+      if (seenSpend.has(key) || seenSpend.has(`L:${String(row.id ?? '')}`)) continue
+      seenSpend.add(key)
       spentBu += bu
     }
   }
+
   return { fundedBu, spentBu }
 }
 
@@ -269,7 +318,7 @@ export async function settlePendingForReferrer(db: SupabaseClient, referrerId: s
     .eq('referrer_id', referrerId)
     .eq('status', 'pending')
     .order('created_at', { ascending: true })
-    .limit(25)
+    .limit(200)
   let paid = 0
   for (const row of (pending.data ?? []) as Array<Record<string, unknown>>) {
     const refereeId = String(row.referee_id ?? '')
@@ -278,4 +327,42 @@ export async function settlePendingForReferrer(db: SupabaseClient, referrerId: s
     if (result) paid += 1
   }
   return paid
+}
+
+/**
+ * Backfill any pending referral that already qualifies (missed settle after credit_wallet / old activity math).
+ * Caps work per call so admin/API stays responsive.
+ */
+export async function settleQualifiedPendingReferrals(db: SupabaseClient, limit = 100) {
+  const pending = await db
+    .from('bu_referrals')
+    .select('referee_id')
+    .eq('status', 'pending')
+    .order('created_at', { ascending: true })
+    .limit(Math.min(500, Math.max(1, limit)))
+  let paid = 0
+  const seen = new Set<string>()
+  for (const row of (pending.data ?? []) as Array<Record<string, unknown>>) {
+    const refereeId = String(row.referee_id ?? '')
+    if (!refereeId || seen.has(refereeId)) continue
+    seen.add(refereeId)
+    const result = await maybeSettleReferralReward(db, refereeId).catch(() => null)
+    if (result) paid += 1
+  }
+  return paid
+}
+
+/** Best-effort link at login / signup — never throws (account flow must not break). */
+export async function tryLinkReferralQuietly(db: SupabaseClient, refereeId: string, rawCode: string | null | undefined) {
+  const code = normalizeReferralCode(String(rawCode ?? ''))
+  if (!refereeId || code.length < 4) return null
+  try {
+    return await applyReferralCode(db, refereeId, code)
+  } catch (error) {
+    const message = error instanceof ApiError ? error.code : 'REFERRAL_LINK_FAILED'
+    // Already linked is success for the invitee flow.
+    if (message === 'REFERRAL_USED') return { status: 'already' as const, code }
+    console.error('tryLinkReferralQuietly', error)
+    return null
+  }
 }

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -8,6 +9,23 @@ import { Input } from '@/components/ui/input'
 import { formatNaira } from '@/lib/money'
 import { adminFetch } from '@/components/admin/api'
 import { adminAppPath } from '@/lib/admin/path'
+
+type ReferralSummary = {
+  code: string | null
+  reward_bu: number
+  qualify_bu: number
+  earned_bu: number
+  referred_count: number
+  referrer: {
+    id: string
+    name: string
+    phone: string | null
+    email: string | null
+    code: string | null
+    naira: number
+    bu: number
+  } | null
+}
 
 type Detail = {
   user: Record<string, unknown> & {
@@ -27,6 +45,7 @@ type Detail = {
     affiliate_code: string | null
   }
   control: { suspended: boolean; organizer_suspended: boolean; deleted_at: string | null; note: string | null }
+  referrals?: ReferralSummary
   transactions: Array<Record<string, unknown>>
 }
 
@@ -197,6 +216,71 @@ export default function AdminUserDetailPage() {
           </p>
         </Card>
       </div>
+      <Card className="space-y-4 p-6">
+        <div>
+          <h2 className="font-semibold">Referrals</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Who invited this account, and how many friends they brought in.
+            {data.referrals?.code ? ` Their code: ${data.referrals.code}.` : ''}
+          </p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Referred by</p>
+            {data.referrals?.referrer ? (
+              <>
+                <Link
+                  href={adminAppPath(`users/${data.referrals.referrer.id}`)}
+                  className="mt-1 block text-lg font-semibold text-amber-100 hover:underline"
+                >
+                  {data.referrals.referrer.name}
+                </Link>
+                <p className="text-xs text-muted-foreground">
+                  {data.referrals.referrer.phone || 'no phone'}
+                  {data.referrals.referrer.code ? ` · ${data.referrals.referrer.code}` : ''}
+                </p>
+              </>
+            ) : (
+              <p className="mt-1 text-sm text-muted-foreground">No referrer on this account</p>
+            )}
+          </div>
+          <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Friends referred</p>
+            {(data.referrals?.referred_count ?? 0) > 0 ? (
+              <Link
+                href={adminAppPath(`users/${params.userId}/referrals`)}
+                className="mt-1 block text-3xl font-bold text-amber-100 hover:underline"
+              >
+                {data.referrals?.referred_count ?? 0}
+              </Link>
+            ) : (
+              <p className="mt-1 text-3xl font-bold tabular-nums">0</p>
+            )}
+            <p className="text-xs text-muted-foreground">
+              {(data.referrals?.referred_count ?? 0) > 0
+                ? 'Click to open their referrals'
+                : 'No friends joined with their code yet'}
+            </p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Referral earnings</p>
+            <p className="mt-1 text-3xl font-bold tabular-nums">
+              {(data.referrals?.earned_bu ?? 0).toLocaleString()} ɃU
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Paid after friends fund/spend {(data.referrals?.qualify_bu ?? 3000).toLocaleString()} ɃU
+            </p>
+          </div>
+        </div>
+        {(data.referrals?.referred_count ?? 0) > 0 ? (
+          <Link
+            href={adminAppPath(`users/${params.userId}/referrals`)}
+            className="inline-flex text-sm font-medium text-amber-200 hover:underline"
+          >
+            View referred people →
+          </Link>
+        ) : null}
+      </Card>
       <Card className="space-y-4 p-6">
         <div>
           <h2 className="font-semibold">Change user password</h2>

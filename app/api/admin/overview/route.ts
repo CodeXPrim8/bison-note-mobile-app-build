@@ -19,6 +19,7 @@ import {
 } from '@/lib/admin/platform'
 import { getBuNairaValue } from '@/lib/bu-rate'
 import { adminPaystackSnapshot } from '@/lib/payments/paystack'
+import { settleQualifiedPendingReferrals } from '@/lib/referrals'
 
 function dayKey(iso: string) {
   return iso.slice(0, 10)
@@ -38,6 +39,8 @@ function lastDays(n: number) {
 export async function GET() {
   try {
     const { liveId, db, session } = await requireAdmin()
+    // Pay any missed referral bonuses (friend already funded/spent Ƀ3,000).
+    const referralsSettled = await settleQualifiedPendingReferrals(db, 80).catch(() => 0)
     const settings = await getPlatformSettings(db)
     const credits = await listSaleCredits(null, 500)
     const organiser = credits.filter((row) => row.kind === 'organiser_sale')
@@ -290,6 +293,7 @@ export async function GET() {
         withdrawals: withdrawals.slice(0, 8),
         events: events.slice(0, 8),
       },
+      referrals_settled: referralsSettled,
     })
   } catch (error) {
     return handleRouteError(error)

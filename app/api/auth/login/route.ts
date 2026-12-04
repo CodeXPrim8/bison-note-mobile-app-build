@@ -19,6 +19,9 @@ import {
 import { ensureLiveBuUser } from '@/lib/auth/live-user'
 import { attachBuSession, writeBuSession } from '@/lib/auth/bu-session'
 import { getUserControl } from '@/lib/admin/platform'
+import { tryLinkReferralQuietly } from '@/lib/referrals'
+import { createDataClient } from '@/lib/supabase/data'
+import { resolveLiveCelebrantId } from '@/lib/events/live'
 
 async function assertActiveAccount(userId: string) {
   const control = await getUserControl(userId)
@@ -32,10 +35,27 @@ const schema = z
     phone: z.string().min(7).max(32).optional(),
     email: z.string().email().optional(),
     pin: pinSchema,
+    referral_code: z.string().min(4).max(24).optional(),
   })
   .refine((value) => Boolean(value.phone || value.email), {
     message: 'Enter your ɃU ID (phone number) or email',
   })
+
+async function linkInviteIfPresent(
+  userId: string,
+  referralCode?: string,
+  hint?: { email?: string | null; phone?: string | null },
+) {
+  if (!referralCode?.trim()) return
+  const db = tryCreateAdminClient() ?? createDataClient()
+  const liveId =
+    (await resolveLiveCelebrantId({
+      id: userId,
+      email: hint?.email ?? null,
+      phone: hint?.phone ?? null,
+    })) || userId
+  await tryLinkReferralQuietly(db, liveId, referralCode)
+}
 
 export async function POST(request: Request) {
   try {
@@ -84,6 +104,10 @@ export async function POST(request: Request) {
         if (legacy.session.email) {
           await signInWithPinPassword(supabase, legacy.session.email, body.pin)
         }
+        await linkInviteIfPresent(legacy.session.id, body.referral_code, {
+          email: legacy.session.email,
+          phone: legacy.session.phone_e164 || legacy.session.phone,
+        })
         await writeBuSession(legacy.session)
         return attachBuSession(successResponse({ user: { id: legacy.session.id, email: legacy.session.email } }, 'Signed in'), legacy.session)
       }
@@ -163,6 +187,10 @@ export async function POST(request: Request) {
             const legacy = await verifyLegacyBuPin(phone, body.pin, { skipAttemptGuard: true })
             if ('session' in legacy) {
               await assertActiveAccount(legacy.session.id)
+              await linkInviteIfPresent(legacy.session.id, body.referral_code, {
+                email: legacy.session.email,
+                phone: legacy.session.phone_e164 || legacy.session.phone,
+              })
               await writeBuSession(legacy.session)
               return attachBuSession(successResponse({ user: { id: legacy.session.id, email: legacy.session.email } }, 'Signed in'), legacy.session)
             }
@@ -201,6 +229,10 @@ export async function POST(request: Request) {
         await syncAccountPinHash(session.id, body.pin, phone)
         await upgradeStoredAuthPassword(session.id, body.pin)
         if (session.email) await signInWithPinPassword(supabase, session.email, body.pin)
+        await linkInviteIfPresent(session.id, body.referral_code, {
+          email: session.email,
+          phone: session.phone_e164 || session.phone,
+        })
         await writeBuSession(session)
         return attachBuSession(successResponse({ user: { id: session.id, email: session.email } }, 'Signed in'), session)
       }
@@ -266,6 +298,10 @@ export async function POST(request: Request) {
           role: (data.user.user_metadata?.role as string | undefined) || 'guest',
         }
         await assertActiveAccount(session.id)
+        await linkInviteIfPresent(session.id, body.referral_code, {
+          email: session.email,
+          phone: session.phone_e164 || session.phone,
+        })
         await writeBuSession(session)
         return attachBuSession(successResponse({ user: { id: session.id, email: session.email } }, 'Signed in'), session)
       }

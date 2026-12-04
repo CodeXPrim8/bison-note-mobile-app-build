@@ -2,7 +2,7 @@ import { handleRouteError, successResponse } from '@/lib/api/errors'
 import { requireAdmin } from '@/lib/admin/session'
 import { listTopSenders, type SendActivityWindow } from '@/lib/admin/send-activity'
 
-const WINDOWS = new Set<SendActivityWindow>([7, 14, 30, 90])
+const WINDOWS = new Set<SendActivityWindow>([1, 7, 14, 30, 90])
 
 export async function GET(request: Request) {
   try {
@@ -18,6 +18,8 @@ export async function GET(request: Request) {
     return successResponse({
       window_days: result.window_days,
       scanned: result.scanned,
+      matched: result.matched,
+      totals: result.totals,
       senders: result.senders,
     })
   } catch (error) {

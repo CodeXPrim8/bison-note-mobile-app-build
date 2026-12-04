@@ -186,7 +186,7 @@ export default function LoginPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(
           mode === 'login'
-            ? { pin, phone }
+            ? { pin, phone, referral_code: referralCode.trim() || undefined }
             : {
                 display_name: name,
                 phone,
@@ -211,7 +211,7 @@ export default function LoginPage() {
       setMessage(json.message || (res.ok ? 'Signed in' : 'Could not sign in'))
       if (json.status) {
         rememberPhone(phone)
-        if (mode === 'signup' && referralCode.trim()) {
+        if (referralCode.trim()) {
           try {
             window.sessionStorage.removeItem('bu_referral_code')
           } catch {
