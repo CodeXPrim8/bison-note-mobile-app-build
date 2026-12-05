@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Download, FileText, History as HistoryIcon, Mail, RefreshCw, Ticket } from 'lucide-react'
 import { isEventPast } from '@/lib/events/sale'
-import { formatEventDateTime } from '@/lib/datetime'
 import { buFromNaira, formatNairaPlain } from '@/lib/bu-rate'
 import { SignedBu } from '@/components/signed-bu'
 import { PurposeIcon } from '@/components/icons/purpose-icons'
@@ -12,14 +11,19 @@ import { TicketFeedbackForm } from '@/components/ticket-feedback'
 import type { EventRecord, TicketRecord, TicketTier } from '@/lib/types/database'
 import { useAccount, useWalletPulse } from '@/components/account-store'
 import { BuInvoiceDialog } from '@/components/bu-invoice'
-import { invoiceNumberFromId, type BuInvoice, type BuInvoiceKind } from '@/lib/invoice/document'
+import type { BuInvoice } from '@/lib/invoice/document'
 import { bindAccountSnapshots, readSessionSnapshot, writeSessionSnapshot } from '@/lib/session-snapshot'
+import {
+  activityTitle,
+  invoiceFromActivity,
+  mapWalletActivity,
+  type ActivityTransaction,
+} from '@/lib/wallet/activity-invoice'
 import {
   historyBucket,
   historyLabel,
   walletDirection,
   type HistoryBucket,
-  type WalletDirection,
 } from '@/lib/wallet/direction'
 import {
   downloadBlob,
@@ -38,21 +42,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 
-interface Transaction {
-  id: string
-  type: string
-  amount: number
-  date: string
-  createdAt: number
-  description: string
-  status: 'completed' | 'pending' | 'failed' | string
-  direction: WalletDirection
-  bucket: HistoryBucket
-  reference?: string | null
-  counterparty?: string | null
-  note?: string | null
-  purpose?: string | null
-}
+type Transaction = ActivityTransaction
 
 interface HistoryTicket extends TicketRecord {
   event: EventRecord | null
@@ -67,133 +57,6 @@ const FILTERS: Array<{ id: 'all' | HistoryBucket; label: string }> = [
   { id: 'purchase', label: 'Tickets' },
   { id: 'withdrawal', label: 'Withdrawals' },
 ]
-
-function metaOf(value: unknown): Record<string, unknown> {
-  if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>
-  return {}
-}
-
-function isUserId(value: string) {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.trim())
-}
-
-function partyFromMeta(meta: Record<string, unknown>, direction: WalletDirection) {
-  const keys =
-    direction === 'debit'
-      ? ['to_name', 'recipient_name', 'counterparty']
-      : ['from_name', 'sender_name', 'counterparty']
-  for (const key of keys) {
-    const value = meta[key]
-    if (typeof value === 'string' && value.trim() && !isUserId(value)) return value.trim()
-  }
-  return null
-}
-
-function partyFromLabel(description: string) {
-  const text = String(description ?? '').trim()
-  const from = text.match(/^(?:received Ƀu|received bu|bu received)(?: from)?\s+(.+)$/i)
-  if (from?.[1]) return from[1].trim()
-  const to = text.match(/^(?:sent Ƀu|sent bu|bu transfer)(?: to)?\s+(.+)$/i)
-  if (to?.[1] && !/^bu transfer$/i.test(to[1].trim())) return to[1].trim()
-  if (/^tip received/i.test(text)) return null
-  const tip = text.match(/^tip (?:sent to|to)\s+(.+)$/i)
-  if (tip?.[1]) return tip[1].trim()
-  return null
-}
-
-function mapWalletTx(tx: Record<string, unknown>): Transaction {
-  const type = String(tx.type ?? tx.kind ?? 'deposit')
-  const meta = metaOf(tx.metadata)
-  const rawDescription = String(tx.description ?? meta.description ?? tx.type ?? 'ɃU movement')
-  const direction =
-    tx.direction === 'credit' || tx.direction === 'debit'
-      ? tx.direction
-      : walletDirection({
-          type,
-          description: rawDescription,
-          metadata: tx.metadata,
-          direction: typeof tx.direction === 'string' ? tx.direction : null,
-          amount: Number(tx.amount ?? 0),
-        })
-  const createdAt = new Date(String(tx.created_at ?? '')).getTime() || 0
-  const statusRaw = String(tx.status ?? 'completed')
-  const labeled = historyLabel({ type, description: rawDescription, direction })
-  const tipCredit = direction === 'credit' && (/^tip received/i.test(rawDescription) || meta.kind === 'tip')
-  const chargeLine =
-    meta.kind === 'charge' ||
-    meta.kind === 'charge_refund' ||
-    meta.leg === 'charge' ||
-    /^(charge|fee)(\s+refunded)?$/i.test(rawDescription)
-  const counterparty = tipCredit || chargeLine
-    ? null
-    : (typeof tx.counterparty === 'string' && tx.counterparty.trim() ? tx.counterparty.trim() : null) ||
-      partyFromMeta(meta, direction) ||
-      partyFromLabel(rawDescription) ||
-      partyFromLabel(labeled)
-  return {
-    id: String(tx.id ?? `${createdAt}-${rawDescription}`),
-    type,
-    amount: Math.abs(Number(tx.amount ?? 0)),
-    date: tx.created_at ? formatEventDateTime(String(tx.created_at)) : '',
-    createdAt,
-    description: tipCredit ? 'Tip received' : meta.purpose ? rawDescription : labeled,
-    status: statusRaw,
-    direction,
-    bucket:
-      (tx.bucket as HistoryBucket | undefined) ||
-      historyBucket({ type, description: rawDescription, metadata: tx.metadata }),
-    reference: typeof tx.reference === 'string' ? tx.reference : null,
-    counterparty,
-    note: typeof tx.note === 'string' ? tx.note : typeof meta.note === 'string' ? meta.note : null,
-    purpose: typeof meta.purpose === 'string' ? meta.purpose : null,
-  }
-}
-
-function invoiceFromActivity(tx: Transaction, senderName: string): BuInvoice {
-  const credit = tx.direction === 'credit'
-  const kind: BuInvoiceKind = /tip/i.test(`${tx.type} ${tx.description}`)
-    ? 'tip'
-    : /spray/i.test(tx.type) && tx.direction === 'debit'
-      ? 'spray'
-      : 'transfer'
-  const tipCredit = kind === 'tip' && credit
-  return {
-    number: invoiceNumberFromId(tx.reference || tx.id),
-    issuedAt: new Date(tx.createdAt || Date.now()).toISOString(),
-    kind,
-    fromName: tipCredit ? 'Anonymous' : credit ? tx.counterparty || 'Sender' : senderName || 'You',
-    toName: credit ? senderName || 'You' : tx.counterparty || tx.description,
-    amountBu: buFromNaira(tx.amount),
-    amountNaira: tx.amount,
-    note: tx.note || undefined,
-    status: tx.status === 'completed' ? 'Paid' : tx.status,
-  }
-}
-
-function activityTitle(tx: Transaction) {
-  const desc = String(tx.description || '')
-  if (/^(charge|fee)$/i.test(desc)) return 'Fee'
-  if (/^(charge|fee) refunded$/i.test(desc)) return 'Fee refunded'
-  if (tx.bucket === 'withdrawal' && !/tip|spray|sent Ƀu|received Ƀu|pos|commission/i.test(desc)) {
-    return desc || (tx.counterparty ? `Sent to ${tx.counterparty}` : 'Send to bank')
-  }
-  // Keep tip / spray / event spray / POS labels intact.
-  if (/^tip received|^tip to |^tip sent|^event spray|^pos\b|^business pos|vendor commission|pos sale|pos payment/i.test(desc)) {
-    return desc
-  }
-  if (tx.direction === 'credit' && /^tip received/i.test(desc)) {
-    return 'Tip received'
-  }
-  if (tx.counterparty) {
-    if (tx.direction === 'credit') {
-      if (/^received Ƀu|^tip received|^event spray/i.test(desc)) return desc
-      return `Received ɃU from ${tx.counterparty}`
-    }
-    if (/^sent Ƀu|^tip (sent )?to|^event spray/i.test(desc)) return desc
-    return `Sent ɃU to ${tx.counterparty}`
-  }
-  return desc || 'ɃU movement'
-}
 
 function normalizeRows(rows: Transaction[]) {
   return rows.map((row) => {
@@ -252,7 +115,7 @@ export default function History() {
         setError(walletJson.message ?? 'Could not load wallet history')
       } else {
         const fetched = ((walletJson.data?.transactions ?? []) as Array<Record<string, unknown>>)
-          .map(mapWalletTx)
+          .map(mapWalletActivity)
           .sort((a, b) => b.createdAt - a.createdAt)
         if (fetched.length || !cached?.transactions?.length) {
           nextTx = fetched
@@ -468,13 +331,17 @@ export default function History() {
             ) : (
               filteredTransactions.map((tx, index) => {
                 const credit = tx.direction === 'credit'
-                const canOpenInvoice = tx.bucket === 'bu_transfer'
                 const amountClass = credit ? 'bu-credit' : 'bu-debit'
                 const badgeClass = credit
                   ? 'bg-green-500/15 text-green-700'
                   : 'bg-red-500/15 text-red-700'
-                const content = (
-                  <>
+                return (
+                  <button
+                    key={`${tx.id}-${tx.createdAt}-${index}`}
+                    type="button"
+                    onClick={() => setOpenInvoice(invoiceFromActivity(tx, displayName))}
+                    className="bu-press bu-glass-soft flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left transition active:scale-[0.99] sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-3"
+                  >
                     <span
                       className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold sm:h-9 sm:w-9 sm:text-xs ${badgeClass}`}
                     >
@@ -492,24 +359,7 @@ export default function History() {
                         {credit ? '+' : '−'}₦{formatNairaPlain(tx.amount)}
                       </p>
                     </div>
-                  </>
-                )
-                return canOpenInvoice ? (
-                  <button
-                    key={`${tx.id}-${tx.createdAt}-${index}`}
-                    type="button"
-                    onClick={() => setOpenInvoice(invoiceFromActivity(tx, displayName))}
-                    className="bu-press bu-glass-soft flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left transition active:scale-[0.99] sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-3"
-                  >
-                    {content}
                   </button>
-                ) : (
-                  <div
-                    key={`${tx.id}-${tx.createdAt}-${index}`}
-                    className="bu-glass-soft flex w-full items-center gap-2 rounded-xl px-3 py-2.5 sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-3"
-                  >
-                    {content}
-                  </div>
                 )
               })
             )}

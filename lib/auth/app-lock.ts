@@ -1,6 +1,7 @@
 /**
  * Soft app lock while the login session (bu_session) stays valid.
  * Away under APP_LOCK_GRACE_MS → skip PIN; longer (or cold start) → unlock gate.
+ * Leaving /app for the website (or any other route) always clears the unlock flag.
  */
 
 import { clearAppUnlocked, isAppUnlocked } from '@/lib/auth/biometric'
@@ -62,4 +63,14 @@ export function applyResumeLockPolicy(): boolean {
   clearAppUnlocked()
   clearAppBackgrounded()
   return true
+}
+
+export function isWalletAppPath(pathname: string) {
+  return pathname === '/app' || pathname.startsWith('/app/')
+}
+
+/** Session stays logged in; next visit to /app must unlock with PIN. */
+export function lockWalletAfterLeavingApp(pathname: string) {
+  if (isWalletAppPath(pathname)) return
+  clearAppUnlocked()
 }

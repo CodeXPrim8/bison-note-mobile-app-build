@@ -19,6 +19,9 @@ export type WalletHistoryItem = {
   counterparty?: string | null
   counterpartyUserId?: string | null
   note?: string | null
+  accountNumber?: string | null
+  accountName?: string | null
+  bankName?: string | null
 }
 
 export function timeMs(value: unknown): number {
@@ -258,14 +261,32 @@ function saleForcedDirection(row: Record<string, unknown>): WalletDirection | un
   return undefined
 }
 
+function bankFieldsOf(meta: Record<string, unknown>, row?: Record<string, unknown>) {
+  const bankName =
+    (typeof row?.bank_name === 'string' && row.bank_name.trim()) ||
+    (typeof meta.bank_name === 'string' && meta.bank_name.trim()) ||
+    null
+  const accountName =
+    (typeof row?.account_name === 'string' && row.account_name.trim()) ||
+    (typeof meta.account_name === 'string' && meta.account_name.trim()) ||
+    null
+  const rawAccount =
+    (typeof row?.account_number === 'string' && row.account_number) ||
+    (typeof meta.account_number === 'string' && meta.account_number) ||
+    ''
+  const accountNumber = rawAccount.replace(/\D/g, '') || null
+  return { bankName, accountName, accountNumber }
+}
+
 function fromSale(row: Record<string, unknown>): WalletHistoryItem {
+  const meta = rowMeta(row)
   const reference =
     typeof row.reference === 'string'
       ? row.reference
       : typeof row.paystack_reference === 'string'
         ? row.paystack_reference
-        : typeof rowMeta(row).move_id === 'string'
-          ? String(rowMeta(row).move_id)
+        : typeof meta.move_id === 'string'
+          ? String(meta.move_id)
           : null
   const type = saleType(row)
   const rawDescription = saleDescription(row)
@@ -276,6 +297,7 @@ function fromSale(row: Record<string, unknown>): WalletHistoryItem {
     direction: saleForcedDirection(row),
   })
   const description = historyLabel({ type, description: rawDescription, direction })
+  const bank = bankFieldsOf(meta, row)
   return {
     id: String(row.id ?? `${reference ?? 'sale'}-${kindOf(row)}`),
     type,
@@ -283,12 +305,13 @@ function fromSale(row: Record<string, unknown>): WalletHistoryItem {
     description,
     created_at: String(row.created_at ?? ''),
     status: 'completed',
-    reference: typeof rowMeta(row).move_id === 'string' ? String(rowMeta(row).move_id) : reference,
+    reference: typeof meta.move_id === 'string' ? String(meta.move_id) : reference,
     direction,
     bucket: historyBucket({ type, description: rawDescription, metadata: row.metadata }),
-    counterparty: partyOf(rowMeta(row), direction, rawDescription) || partyFromDescription(rawDescription, direction),
-    counterpartyUserId: partyUserIdOf(rowMeta(row), direction, rawDescription),
-    note: noteOf(rowMeta(row)),
+    counterparty: partyOf(meta, direction, rawDescription) || partyFromDescription(rawDescription, direction),
+    counterpartyUserId: partyUserIdOf(meta, direction, rawDescription),
+    note: noteOf(meta),
+    ...bank,
   }
 }
 
@@ -329,6 +352,7 @@ function fromTx(row: Record<string, unknown>): WalletHistoryItem {
         ? null
         : firstUserId(row.counterparty_user_id, meta.counterparty_user_id)),
     note: noteOf(meta),
+    ...bankFieldsOf(meta, row),
   }
 }
 
@@ -363,13 +387,17 @@ function fromLedger(row: Record<string, unknown>): WalletHistoryItem {
     counterparty: partyOf(meta, direction, rawDescription) || partyFromDescription(rawDescription, direction),
     counterpartyUserId: partyUserIdOf(meta, direction, rawDescription),
     note: noteOf(meta),
+    ...bankFieldsOf(meta, row),
   }
 }
 
 function fromWithdrawal(row: Record<string, unknown>): WalletHistoryItem {
   const bank = String(row.bank_name ?? 'bank').trim() || 'bank'
+  const accountName = String(row.account_name ?? '').trim() || null
+  const accountNumber = String(row.account_number ?? '').replace(/\D/g, '') || null
+  const remark = String(row.remark ?? row.note ?? '').trim() || null
   const statusRaw = String(row.status ?? 'completed')
-  const description = `Sent to ${bank}`
+  const description = remark ? `Sent to ${bank} · ${remark}` : `Sent to ${bank}`
   const status =
     statusRaw === 'paid' || statusRaw === 'completed'
       ? 'completed'
@@ -386,8 +414,11 @@ function fromWithdrawal(row: Record<string, unknown>): WalletHistoryItem {
     reference: `wd:${String(row.id ?? row.paystack_reference ?? '')}`,
     direction: 'debit',
     bucket: 'withdrawal',
-    counterparty: bank,
-    note: null,
+    counterparty: accountName ? `${accountName} · ${bank}` : bank,
+    note: remark,
+    accountNumber,
+    accountName,
+    bankName: bank,
   }
 }
 
@@ -544,6 +575,7 @@ function fromRpcRow(row: Record<string, unknown>): WalletHistoryItem {
       : partyUserIdOf(meta, direction, rawDescription) ||
         firstUserId(row.counterparty_user_id, meta.counterparty_user_id),
     note: noteOf(meta),
+    ...bankFieldsOf(meta, row),
   }
 }
 

@@ -3,48 +3,32 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Bell } from 'lucide-react'
 import { Card } from '@/components/ui/card'
-import { formatEventDateTime } from '@/lib/datetime'
 import { buFromNaira, formatNairaPlain } from '@/lib/bu-rate'
 import { SignedBu } from '@/components/signed-bu'
+import { BuInvoiceDialog } from '@/components/bu-invoice'
 import { useAccount, useWalletPulse } from '@/components/account-store'
 import { bindAccountSnapshots, readSessionSnapshot, writeSessionSnapshot } from '@/lib/session-snapshot'
+import {
+  activityTitle,
+  invoiceFromActivity,
+  mapWalletActivity,
+  type ActivityTransaction,
+} from '@/lib/wallet/activity-invoice'
 import {
   amountIconTone,
   amountTone,
   historyBucket,
-  historyLabel,
   walletDirection,
-  type WalletDirection,
 } from '@/lib/wallet/direction'
+import type { BuInvoice } from '@/lib/invoice/document'
 
 const SEEN_KEY = 'bu_alerts_seen_at'
 export const ALERTS_CACHE_KEY = 'bu_alerts'
 
-type AlertRow = {
-  id: string
-  description: string
-  amount: number
-  date: string
-  createdAt: number
-  direction: WalletDirection
-}
+type AlertRow = ActivityTransaction
 
 function mapAlert(tx: Record<string, unknown>): AlertRow {
-  const type = String(tx.type ?? tx.kind ?? 'deposit')
-  const rawDescription = String(tx.description ?? 'ɃU movement')
-  const direction =
-    tx.direction === 'credit' || tx.direction === 'debit'
-      ? tx.direction
-      : walletDirection({ type, description: rawDescription, metadata: tx.metadata, amount: Number(tx.amount ?? 0) })
-  const createdAt = new Date(String(tx.created_at ?? '')).getTime() || 0
-  return {
-    id: String(tx.id ?? `${createdAt}-${rawDescription}`),
-    description: historyLabel({ type, description: rawDescription, direction }),
-    amount: Math.abs(Number(tx.amount ?? 0)),
-    date: tx.created_at ? formatEventDateTime(String(tx.created_at)) : '',
-    createdAt,
-    direction,
-  }
+  return mapWalletActivity(tx)
 }
 
 /** Persist mapped alerts so Notifications can paint instantly next open. */
@@ -72,9 +56,10 @@ function readCachedAlerts(): AlertRow[] {
 }
 
 export default function Notifications() {
-  const { userId } = useAccount()
+  const { userId, displayName } = useAccount()
   const [alerts, setAlerts] = useState<AlertRow[]>([])
   const [ready, setReady] = useState(false)
+  const [openInvoice, setOpenInvoice] = useState<BuInvoice | null>(null)
   const busyRef = useRef(false)
 
   const load = useCallback(
@@ -151,34 +136,48 @@ export default function Notifications() {
             alerts.map((alert) => {
               const credit = alert.direction === 'credit'
               return (
-                <Card key={`${alert.id}-${alert.createdAt}`} className="border-border/50 bg-card/50 p-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div className={`rounded-full p-2 ${amountIconTone(alert.direction)}`}>
-                        {credit ? (
-                          <ArrowDown className="h-4 w-4 text-green-500" />
-                        ) : (
-                          <ArrowUp className="h-4 w-4 text-red-500" />
-                        )}
+                <button
+                  key={`${alert.id}-${alert.createdAt}`}
+                  type="button"
+                  onClick={() => setOpenInvoice(invoiceFromActivity(alert, displayName))}
+                  className="bu-press block w-full text-left transition active:scale-[0.99]"
+                >
+                  <Card className="border-border/50 bg-card/50 p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className={`rounded-full p-2 ${amountIconTone(alert.direction)}`}>
+                          {credit ? (
+                            <ArrowDown className="h-4 w-4 text-green-500" />
+                          ) : (
+                            <ArrowUp className="h-4 w-4 text-red-500" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-medium">{activityTitle(alert)}</p>
+                          <p className="text-xs text-muted-foreground">{alert.date}</p>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <p className="font-medium">{alert.description}</p>
-                        <p className="text-xs text-muted-foreground">{alert.date}</p>
-                      </div>
-                    </div>
-                    <span className={`shrink-0 text-right font-semibold ${amountTone(alert.direction)}`}>
-                      <SignedBu amountBu={buFromNaira(alert.amount)} direction={alert.direction} />
-                      <span className="block text-xs font-normal text-muted-foreground">
-                        {credit ? '+' : '−'}₦{formatNairaPlain(alert.amount)}
+                      <span className={`shrink-0 text-right font-semibold ${amountTone(alert.direction)}`}>
+                        <SignedBu amountBu={buFromNaira(alert.amount)} direction={alert.direction} />
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          {credit ? '+' : '−'}₦{formatNairaPlain(alert.amount)}
+                        </span>
                       </span>
-                    </span>
-                  </div>
-                </Card>
+                    </div>
+                  </Card>
+                </button>
               )
             })
           )}
         </div>
       </div>
+      <BuInvoiceDialog
+        invoice={openInvoice}
+        open={Boolean(openInvoice)}
+        onOpenChange={(open) => {
+          if (!open) setOpenInvoice(null)
+        }}
+      />
     </div>
   )
 }

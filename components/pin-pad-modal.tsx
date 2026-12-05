@@ -16,30 +16,7 @@ import { giftCardTheme, type GiftCardBrandId } from '@/lib/vtu/gift-cards'
 
 type PinKey = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '' | 'del'
 
-const DIGITS: Array<'0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'> = [
-  '1',
-  '2',
-  '3',
-  '4',
-  '5',
-  '6',
-  '7',
-  '8',
-  '9',
-  '0',
-]
-
-/** Same 3×4 grid shape; only digit slots are scrambled. Bottom-left stays empty, delete stays put. */
-function scramblePinKeys(): PinKey[] {
-  const digits = [...DIGITS]
-  for (let i = digits.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1))
-    const tmp = digits[i]
-    digits[i] = digits[j]
-    digits[j] = tmp
-  }
-  return [...digits.slice(0, 9), '', digits[9], 'del']
-}
+const PIN_KEYS: PinKey[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del']
 
 function TipIcon({ name }: { name: PinTipIcon }) {
   const className = 'h-4 w-4'
@@ -115,7 +92,6 @@ export function PinPadModal({
   const [availability, setAvailability] = useState<BiometricAvailability | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [pressedKey, setPressedKey] = useState<string | null>(null)
-  const [keys, setKeys] = useState<PinKey[]>(() => scramblePinKeys())
   const [tipSalt, setTipSalt] = useState(0)
   const [mounted, setMounted] = useState(false)
   const submittingRef = useRef(false)
@@ -135,7 +111,6 @@ export function PinPadModal({
       submittingRef.current = false
       return
     }
-    setKeys(scramblePinKeys())
     setTipSalt(Date.now())
     if (!biometric || !isFaceUnlockPreferred()) {
       setAvailability(null)
@@ -368,7 +343,7 @@ export function PinPadModal({
           {faceHint ? <p className="mt-2 text-center text-sm text-[#8b5cf6]">{faceHint}</p> : null}
 
           <div className="mx-auto mt-4 grid max-w-[20rem] grid-cols-3 gap-2.5">
-            {keys.map((key, index) => {
+            {PIN_KEYS.map((key, index) => {
               if (key === '') return <div key={`spacer-${index}`} />
               const isPressed = pressedKey === key
               const isDel = key === 'del'

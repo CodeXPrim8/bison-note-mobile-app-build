@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail, Phone, ScanFace, User } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, KeyRound, LifeBuoy, Lock, Mail, Phone, ScanFace, User } from 'lucide-react'
+import { BU_SUPPORT_EMAIL } from '@/lib/brand'
 import { safeNextPath } from '@/lib/auth/paths'
 import { loadDraft, saveDraft } from '@/lib/forms/draft'
 import { clearAccountSnapshots } from '@/lib/session-snapshot'
@@ -540,7 +541,14 @@ export default function LoginPage() {
               )}
 
               {mode === 'login' && (
-                <div className="flex items-center justify-end px-1">
+                <div className="flex items-center justify-between gap-3 px-1">
+                  <a
+                    href={`mailto:${BU_SUPPORT_EMAIL}?subject=${encodeURIComponent('Ƀucks login help')}`}
+                    className="inline-flex items-center gap-1.5 text-sm font-bold text-[#e0dff5]/90"
+                  >
+                    <LifeBuoy className="h-3.5 w-3.5" />
+                    Support
+                  </a>
                   <button
                     type="button"
                     className="text-sm font-bold text-[#22e0ff]"
@@ -579,13 +587,24 @@ export default function LoginPage() {
 
             <div className="mt-5 space-y-2 text-center">
               {(mode === 'forgot' || mode === 'reset') && (
-                <button
-                  type="button"
-                  className="text-sm font-bold text-[#e0dff5]/90"
-                  onClick={() => switchMode('login')}
-                >
-                  Back to login
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="text-sm font-bold text-[#e0dff5]/90"
+                    onClick={() => switchMode('login')}
+                  >
+                    Back to login
+                  </button>
+                  <p className="text-xs font-medium text-[#e0dff5]/70">
+                    Still stuck?{' '}
+                    <a
+                      href={`mailto:${BU_SUPPORT_EMAIL}?subject=${encodeURIComponent('Ƀucks PIN reset help')}`}
+                      className="font-bold text-[#22e0ff]"
+                    >
+                      Contact support
+                    </a>
+                  </p>
+                </>
               )}
               {(mode === 'login' || mode === 'signup') && (
                 <button
@@ -596,6 +615,17 @@ export default function LoginPage() {
                   {mode === 'login' ? "Don't have an account? Create one" : 'Have an account? Login'}
                 </button>
               )}
+              {mode === 'signup' ? (
+                <p className="text-xs font-medium text-[#e0dff5]/70">
+                  Need help?{' '}
+                  <a
+                    href={`mailto:${BU_SUPPORT_EMAIL}?subject=${encodeURIComponent('Ƀucks signup help')}`}
+                    className="font-bold text-[#22e0ff]"
+                  >
+                    Contact support
+                  </a>
+                </p>
+              ) : null}
             </div>
           </div>
 

@@ -9,15 +9,20 @@ type WaitlistState = {
 }
 
 export default function BucksCard({ onBack }: { onBack?: () => void }) {
-  const [state, setState] = useState<WaitlistState | null>(null)
+  const [state, setState] = useState<WaitlistState>({ joined: false, created_at: null })
+  const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState(false)
 
   useEffect(() => {
+    let cancelled = false
     fetch('/api/card/waitlist', { credentials: 'include', cache: 'no-store' })
       .then(async (res) => {
         const json = await res.json()
+        if (cancelled) return
         if (!json.status) {
+          setError(true)
           setMessage(json.message || 'Could not load card waitlist')
           return
         }
@@ -25,14 +30,29 @@ export default function BucksCard({ onBack }: { onBack?: () => void }) {
           joined: Boolean(json.data?.joined),
           created_at: json.data?.created_at ?? null,
         })
+        if (json.data?.joined) {
+          setError(false)
+          setMessage('You’re already on the waitlist. We’ll reach out when cards ship.')
+        }
       })
-      .catch(() => setMessage('Could not load card waitlist'))
+      .catch(() => {
+        if (cancelled) return
+        setError(true)
+        setMessage('Could not load card waitlist')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   async function joinWaitlist() {
-    if (busy || state?.joined) return
+    if (busy || state.joined) return
     setBusy(true)
     setMessage(null)
+    setError(false)
     try {
       const res = await fetch('/api/card/waitlist', {
         method: 'POST',
@@ -42,6 +62,7 @@ export default function BucksCard({ onBack }: { onBack?: () => void }) {
       })
       const json = await res.json()
       if (!json.status) {
+        setError(true)
         setMessage(json.message || 'Could not join waitlist')
         return
       }
@@ -49,8 +70,9 @@ export default function BucksCard({ onBack }: { onBack?: () => void }) {
         joined: true,
         created_at: json.data?.created_at ?? new Date().toISOString(),
       })
-      setMessage(json.message || 'You’re on the list')
+      setMessage(json.message || 'You’re on the list — we’ll notify you when Ƀucks Card launches')
     } catch {
+      setError(true)
       setMessage('Could not join waitlist')
     } finally {
       setBusy(false)
@@ -58,7 +80,7 @@ export default function BucksCard({ onBack }: { onBack?: () => void }) {
   }
 
   const brandGradient = 'linear-gradient(135deg, #2f7bff 0%, #8b5cf6 52%, #ff2d95 100%)'
-  const joined = Boolean(state?.joined)
+  const joined = state.joined
 
   return (
     <div className="space-y-4 bg-transparent px-4 pb-28 pt-4 text-neutral-950">
@@ -114,7 +136,7 @@ export default function BucksCard({ onBack }: { onBack?: () => void }) {
       <div className="bu-glass-soft rounded-2xl p-4">
         <p className="text-sm text-neutral-600">
           A physical contactless card you tap at any NFC POS. Spend comes from your Ƀucks wallet — same balance you
-          fund today.
+          fund today. Join the waitlist now and we’ll notify you the moment cards are available.
         </p>
       </div>
 
@@ -138,7 +160,7 @@ export default function BucksCard({ onBack }: { onBack?: () => void }) {
 
       <button
         type="button"
-        disabled={busy || joined || state === null}
+        disabled={busy || joined || loading}
         onClick={() => void joinWaitlist()}
         className={`bu-press flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-semibold text-white disabled:opacity-70 ${
           joined ? 'bg-neutral-900' : ''
@@ -150,8 +172,8 @@ export default function BucksCard({ onBack }: { onBack?: () => void }) {
             <Check className="h-4 w-4" />
             You’re on the list
           </>
-        ) : busy ? (
-          'Joining…'
+        ) : busy || loading ? (
+          busy ? 'Joining…' : 'Checking…'
         ) : (
           <>
             <CreditCard className="h-4 w-4" />
@@ -160,7 +182,15 @@ export default function BucksCard({ onBack }: { onBack?: () => void }) {
         )}
       </button>
 
-      {message ? <p className="text-center text-xs text-neutral-500">{message}</p> : null}
+      {message ? (
+        <p className={`text-center text-xs ${error ? 'text-red-600' : 'text-neutral-500'}`}>{message}</p>
+      ) : null}
+
+      {joined && state.created_at ? (
+        <p className="text-center text-[11px] text-neutral-400">
+          Joined {new Date(state.created_at).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })}
+        </p>
+      ) : null}
 
       <p className="text-center text-[11px] leading-relaxed text-neutral-400">
         Tap to Pay on merchant phones is a separate feature and will come later. This waitlist is for the customer

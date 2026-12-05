@@ -9,6 +9,7 @@ import {
 } from '@/lib/brand'
 import { getAppUrl } from '@/lib/env'
 import { PwaRegister } from '@/components/pwa-register'
+import { AppShellLockWatcher } from '@/components/app-shell-lock-watcher'
 import './globals.css'
 
 const syne = Syne({ subsets: ['latin'], variable: '--font-bu-display', display: 'swap' })
@@ -94,6 +95,7 @@ export default function RootLayout({
         style={{ backgroundColor: BU_BRAND_NAVY_DEEP }}
       >
         {children}
+        <AppShellLockWatcher />
         <PwaRegister />
         <Analytics />
       </body>

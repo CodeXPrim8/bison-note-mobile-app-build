@@ -6,6 +6,8 @@ import {
 
 export type BuInvoiceKind = 'transfer' | 'tip' | 'spray' | 'bank'
 
+export type BuInvoiceDirection = 'credit' | 'debit'
+
 export type BuInvoice = {
   number: string
   issuedAt: string
@@ -17,6 +19,10 @@ export type BuInvoice = {
   amountNaira: number
   note?: string
   status?: string
+  /** Overrides invoiceKindLabel(kind) on the voucher when set. */
+  typeLabel?: string
+  /** Wallet flow for the viewer — credit = money in, debit = money out. */
+  direction?: BuInvoiceDirection
 }
 
 /** Physical ticket voucher size in PDF points (1pt = 1/72"). */
@@ -44,6 +50,20 @@ export function invoiceKindLabel(kind: BuInvoiceKind) {
   return 'BU transfer'
 }
 
+export function invoiceTypeLabel(invoice: Pick<BuInvoice, 'kind' | 'typeLabel'>) {
+  const custom = invoice.typeLabel?.trim()
+  if (custom) return custom
+  return invoiceKindLabel(invoice.kind)
+}
+
+export function invoiceIsCredit(invoice: Pick<BuInvoice, 'direction'>) {
+  return invoice.direction === 'credit'
+}
+
+export function invoiceDirectionLabel(invoice: Pick<BuInvoice, 'direction'>) {
+  return invoiceIsCredit(invoice) ? 'Credit' : 'Debit'
+}
+
 export function invoiceFileName(invoice: BuInvoice) {
   return `${invoice.number}.pdf`
 }
@@ -53,10 +73,11 @@ export function invoiceShareText(invoice: BuInvoice) {
   const lines = [
     `Bucks invoice ${invoice.number}`,
     `Status: ${invoice.status || 'Paid'}`,
-    `Type: ${invoiceKindLabel(invoice.kind)}`,
+    `Type: ${invoiceTypeLabel(invoice)}`,
+    `Direction: ${invoiceDirectionLabel(invoice)}`,
     `From: ${invoice.fromName || 'Bucks wallet'}`,
     `To: ${invoice.toName || 'Recipient'}`,
-    `Amount: ${formatInvoiceBu(invoice.amountBu)} BU (N${formatInvoiceNaira(invoice.amountNaira)})`,
+    `Amount: ${invoiceIsCredit(invoice) ? '+' : '−'}${formatInvoiceBu(invoice.amountBu)} BU (N${formatInvoiceNaira(invoice.amountNaira)})`,
     `Date: ${when}`,
   ]
   if (invoice.note) lines.push(`Note: ${invoice.note}`)
@@ -273,6 +294,9 @@ export function buildInvoicePdf(
   const amountFill = rgb('#122748')
   const pageBg = rgb('#eef3fb')
   const borderSoft = rgb('#5b7bb0')
+  const credit = invoiceIsCredit(invoice)
+  const amountColor = credit ? rgb('#4ade80') : rgb('#f87171')
+  const amountNairaColor = credit ? rgb('#86efac') : rgb('#fca5a5')
 
   const status = (invoice.status || 'Paid').slice(0, 26)
   const toValue = invoice.toId
@@ -282,7 +306,8 @@ export function buildInvoicePdf(
   const rows: Array<[string, string]> = [
     ['Invoice', invoice.number],
     ['Date', formatInvoiceWhen(invoice.issuedAt)],
-    ['Type', invoiceKindLabel(invoice.kind)],
+    ['Type', invoiceTypeLabel(invoice)],
+    ['Direction', invoiceDirectionLabel(invoice)],
     ['From', fromValue],
     ['To', toValue],
   ]
@@ -369,9 +394,25 @@ export function buildInvoicePdf(
       'f',
     ].join('\n'),
   )
-  drawText(commands, 'Amount', contentLeft + 12, amountBoxY + amountBoxH - 18, 'F1', 8, muted)
-  drawText(commands, `B  ${formatInvoiceBu(invoice.amountBu)}`, contentLeft + 12, amountBoxY + amountBoxH - 42, 'F2', 24, white)
-  drawText(commands, `N${formatInvoiceNaira(invoice.amountNaira)}`, contentLeft + 12, amountBoxY + 14, 'F1', 10, cyanSoft)
+  drawText(commands, invoiceDirectionLabel(invoice), contentLeft + 12, amountBoxY + amountBoxH - 18, 'F1', 8, muted)
+  drawText(
+    commands,
+    `${credit ? '+' : '−'}B  ${formatInvoiceBu(invoice.amountBu)}`,
+    contentLeft + 12,
+    amountBoxY + amountBoxH - 42,
+    'F2',
+    24,
+    amountColor,
+  )
+  drawText(
+    commands,
+    `${credit ? '+' : '−'}N${formatInvoiceNaira(invoice.amountNaira)}`,
+    contentLeft + 12,
+    amountBoxY + 14,
+    'F1',
+    10,
+    amountNairaColor,
+  )
 
   // Meta rows
   y = amountBoxY - 24
@@ -519,4 +560,5 @@ export const sampleVoucherInvoice: BuInvoice = {
   amountBu: 100,
   amountNaira: 100,
   status: 'Sending to bank',
+  direction: 'debit',
 }

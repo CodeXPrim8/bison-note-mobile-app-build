@@ -162,6 +162,7 @@ export default function SprayingQR() {
             amountNaira: nairaFromBu(amount),
             note: sprayForm.message || undefined,
             status: 'Paid',
+            direction: 'debit',
           },
         },
         ...transfers,

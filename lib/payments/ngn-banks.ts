@@ -1,5 +1,9 @@
+import { NGN_BANKS_CATALOG } from '@/lib/payments/ngn-banks-catalog'
+
+/** Preferred banks shown first / used for quick offline picks. Full catalog is live from Paystack. */
 export const NGN_BANKS = [
   { name: 'Access Bank', code: '044' },
+  { name: 'Access Bank (Diamond)', code: '063' },
   { name: 'Citibank Nigeria', code: '023' },
   { name: 'Ecobank Nigeria', code: '050' },
   { name: 'Fidelity Bank', code: '070' },
@@ -23,8 +27,38 @@ export const NGN_BANKS = [
   { name: 'United Bank for Africa', code: '033' },
   { name: 'Unity Bank', code: '215' },
   { name: 'Wema Bank', code: '035' },
+  { name: 'ALAT by WEMA', code: '035A' },
   { name: 'Zenith Bank', code: '057' },
+  { name: 'Titan Trust Bank', code: '102' },
+  { name: 'SunTrust Bank', code: '100' },
+  { name: 'PremiumTrust Bank', code: '105' },
+  { name: 'Optimus Bank', code: '107' },
+  { name: 'Parallex Bank', code: '104' },
+  { name: 'TAJ Bank', code: '302' },
+  { name: 'Lotus Bank', code: '303' },
+  { name: 'Carbon', code: '565' },
+  { name: 'Eyowo', code: '50126' },
+  { name: 'Fairmoney Microfinance Bank', code: '51318' },
+  { name: 'VFD Microfinance Bank', code: '566' },
+  { name: 'Sparkle Microfinance Bank', code: '51310' },
+  { name: 'Rubies MFB', code: '125' },
+  { name: 'Mint Finex MFB', code: '50304' },
+  { name: 'GoMoney', code: '100022' },
+  { name: 'Paga', code: '100002' },
+  { name: 'PayAttitude Online', code: '110001' },
+  { name: 'Airtel Smartcash PSB', code: '120004' },
+  { name: 'MTN Momo PSB', code: '120003' },
+  { name: 'Hope PSB', code: '120002' },
+  { name: '9mobile 9Payment Service Bank', code: '120001' },
 ] as const
+
+/** Offline / no-Paystack fallback: preferred banks + broader static catalog. */
+export function offlineNgnBanks(): Array<{ name: string; code: string }> {
+  const byCode = new Map<string, { name: string; code: string }>()
+  for (const bank of NGN_BANKS_CATALOG) byCode.set(bank.code, { name: bank.name, code: bank.code })
+  for (const bank of NGN_BANKS) byCode.set(bank.code, { name: bank.name, code: bank.code })
+  return [...byCode.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
 
 const aliases: Record<string, string> = {
   gtbank: '058',
@@ -63,13 +97,14 @@ const extraCodes: Record<string, string[]> = {
 
 export function bankCodeFromName(name: string) {
   const trimmed = name.trim()
-  const exact = NGN_BANKS.find((bank) => bank.name.toLowerCase() === trimmed.toLowerCase())
+  const pool = [...NGN_BANKS, ...NGN_BANKS_CATALOG]
+  const exact = pool.find((bank) => bank.name.toLowerCase() === trimmed.toLowerCase())
   if (exact) return exact.code
   const compact = trimmed.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
   if (aliases[compact]) return aliases[compact]
   if (/opay|paycom/i.test(compact)) return '999992'
   if (/palmpay/i.test(compact)) return '999991'
-  const partial = NGN_BANKS.find(
+  const partial = pool.find(
     (bank) =>
       bank.name.toLowerCase().includes(compact) || compact.includes(bank.name.toLowerCase().split(' ')[0] ?? ''),
   )
@@ -123,6 +158,16 @@ const SQUAD_NIP: Record<string, string> = {
   '215': '000011',
   '035': '000017',
   '057': '000015',
+  '063': '000014',
+  '102': '000025',
+  '100': '000022',
+  '105': '000031',
+  '302': '000026',
+  '565': '100026',
+  '50126': '090097',
+  '566': '999001',
+  '51310': '090325',
+  '125': '090175',
 }
 
 export function squadNipCode(bankCode: string, bankName = '') {

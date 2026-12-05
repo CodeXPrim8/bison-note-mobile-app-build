@@ -17,7 +17,7 @@ import { readBuSession } from '@/lib/auth/bu-session'
 import { resolveLiveCelebrantId } from '@/lib/events/live'
 import { isPaystackConfigured, isSquadConfigured } from '@/lib/env'
 import { sumUnderFreeBankVolumeToday } from '@/lib/wallet/free-quota'
-import { NGN_BANKS, bankCodeFromName, displayBankName } from '@/lib/payments/ngn-banks'
+import { NGN_BANKS, bankCodeFromName, displayBankName, offlineNgnBanks } from '@/lib/payments/ngn-banks'
 import { creditFaceThenCharge, debitFaceThenCharge } from '@/lib/wallet/move'
 import { pinSchema } from '@/lib/auth/pin'
 import { verifySessionPin } from '@/lib/auth/verify-session-pin'
@@ -132,9 +132,7 @@ export async function GET(request: Request) {
       getBankSendMaintenance().catch(() => ({ active: false })),
     ])
     // lite skips Paystack bank refresh so Recent sends can paint from withdrawals alone.
-    const banks = lite
-      ? NGN_BANKS.map((bank) => ({ name: bank.name, code: bank.code }))
-      : await guestBanks()
+    const banks = lite ? offlineNgnBanks() : await guestBanks()
     return successResponse({
       withdrawals: withdrawalRows.map(guestRow),
       banks,

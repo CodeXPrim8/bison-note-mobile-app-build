@@ -6,7 +6,14 @@ import {
   initiateSquadTransfer,
   lookupSquadAccount,
 } from '@/lib/payments/squad'
-import { bankCodeFromName, displayBankName, NGN_BANKS, payoutBankCodes, squadNipCode } from '@/lib/payments/ngn-banks'
+import {
+  bankCodeFromName,
+  displayBankName,
+  NGN_BANKS,
+  offlineNgnBanks,
+  payoutBankCodes,
+  squadNipCode,
+} from '@/lib/payments/ngn-banks'
 import { moveLiveWallet } from '@/lib/wallet/move'
 import { ApiError } from '@/lib/api/errors'
 
@@ -381,22 +388,20 @@ export async function guestBanks() {
       const diff = rank(a.name) - rank(b.name)
       return diff !== 0 ? diff : a.name.localeCompare(b.name)
     })
-  if (!isPaystackConfigured()) {
-    return sortBanks(NGN_BANKS.map((bank) => ({ name: bank.name, code: bank.code })))
-  }
+  if (!isPaystackConfigured()) return sortBanks(offlineNgnBanks())
   try {
     const live = await listPaystackNgnBanks()
-    const preferred = new Map<string, { name: string; code: string }>()
-    for (const bank of NGN_BANKS) preferred.set(bank.code, { name: bank.name, code: bank.code })
+    // Full Paystack NGN catalog (commercial banks + MFBs + PSBs) — not a curated subset.
+    const byCode = new Map<string, { name: string; code: string }>()
     for (const bank of live) {
-      const name = displayBankName(bank.name, bank.code)
-      if (preferred.has(bank.code) || /opay|paycom|kuda|palm|monie/i.test(`${bank.name} ${bank.slug ?? ''}`)) {
-        preferred.set(bank.code, { name, code: bank.code })
-      }
+      byCode.set(bank.code, { name: displayBankName(bank.name, bank.code), code: bank.code })
     }
-    return sortBanks([...preferred.values()])
+    for (const bank of NGN_BANKS) {
+      if (!byCode.has(bank.code)) byCode.set(bank.code, { name: bank.name, code: bank.code })
+    }
+    return sortBanks([...byCode.values()])
   } catch {
-    return sortBanks(NGN_BANKS.map((bank) => ({ name: bank.name, code: bank.code })))
+    return sortBanks(offlineNgnBanks())
   }
 }
 

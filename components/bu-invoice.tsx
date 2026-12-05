@@ -15,8 +15,10 @@ import {
   formatInvoiceBu,
   formatInvoiceNaira,
   formatInvoiceWhen,
+  invoiceDirectionLabel,
   invoiceFileName,
-  invoiceKindLabel,
+  invoiceIsCredit,
+  invoiceTypeLabel,
   invoicePdfBlob,
   invoiceShareText,
   type BuInvoice,
@@ -131,10 +133,14 @@ export function InvoiceVoucherCard({
     return () => ro?.disconnect()
   }, [greeting, invoice.number, freezeSlogan])
 
+  const credit = invoiceIsCredit(invoice)
+  const amountColor = credit ? '#4ade80' : '#f87171'
+  const amountNairaColor = credit ? '#86efac' : '#fca5a5'
   const metaRows: Array<[string, string]> = [
     ['Invoice', invoice.number],
     ['Date', formatInvoiceWhen(invoice.issuedAt)],
-    ['Type', invoiceKindLabel(invoice.kind)],
+    ['Type', invoiceTypeLabel(invoice)],
+    ['Direction', invoiceDirectionLabel(invoice)],
     ['From', invoice.fromName || 'Ƀucks wallet'],
     ['To', invoice.toId ? `${invoice.toName} (${invoice.toId})` : invoice.toName || 'Recipient'],
   ]
@@ -204,12 +210,12 @@ export function InvoiceVoucherCard({
               boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18)',
             }}
           >
-            <p className="text-xs text-white/55">Amount</p>
-            <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">
-              Ƀ&nbsp;{formatInvoiceBu(invoice.amountBu)}
+            <p className="text-xs text-white/55">{invoiceDirectionLabel(invoice)}</p>
+            <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums" style={{ color: amountColor }}>
+              {credit ? '+' : '−'}Ƀ&nbsp;{formatInvoiceBu(invoice.amountBu)}
             </p>
-            <p className="mt-1 text-sm tabular-nums" style={{ color: 'rgba(126, 236, 255, 0.85)' }}>
-              ₦{formatInvoiceNaira(invoice.amountNaira)}
+            <p className="mt-1 text-sm tabular-nums" style={{ color: amountNairaColor }}>
+              {credit ? '+' : '−'}₦{formatInvoiceNaira(invoice.amountNaira)}
             </p>
           </div>
 

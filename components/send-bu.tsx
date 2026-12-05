@@ -153,6 +153,7 @@ function mapWalletRowsToTransfers(
           amountNaira: Math.abs(Number(tx.amount ?? 0)),
           note: note || undefined,
           status: 'Paid',
+          direction: 'debit',
         } satisfies BuInvoice,
       }
     })
@@ -563,6 +564,7 @@ export default function SendBU({
         amountNaira: nairaFromBu(amount),
         note: note || undefined,
         status: 'Paid',
+        direction: 'debit',
       }
       const nextTransfers: BUTransfer[] = [
         {

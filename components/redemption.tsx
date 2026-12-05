@@ -613,6 +613,7 @@ export default function Redemption({
         amountNaira: Number(row.bank_naira ?? row.naira ?? readyQuote.bankNaira),
         note: form.remark.trim() || undefined,
         status: row.label || 'Sent',
+        direction: 'debit',
       })
       setForm({
         buAmount: '',

@@ -220,7 +220,7 @@ export default function Profile({ onNavigate, theme, onThemeChange, initialView 
     {
       Icon: CreditCard,
       title: 'Card',
-      desc: 'Physical contactless card for POS tap',
+      desc: 'Join waitlist for the physical NFC card',
       onClick: () => onNavigate('bucks-card'),
     },
     {
