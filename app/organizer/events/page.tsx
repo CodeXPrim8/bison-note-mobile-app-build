@@ -9,6 +9,7 @@ import type { EventRecord } from '@/lib/types/database'
 import { formatEventDateTime } from '@/lib/datetime'
 import { eventVenueLabel } from '@/lib/events/event-details'
 import { DeleteEventButton } from '@/components/organizer/delete-event-button'
+import { EventListingButton } from '@/components/organizer/event-listing-button'
 
 export default function OrganizerEventsPage() {
   const [events, setEvents] = useState<EventRecord[]>([])
@@ -51,12 +52,29 @@ export default function OrganizerEventsPage() {
               </Link>
               <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
                 <div className="flex gap-2">
-                  <Badge variant="outline">{event.visibility}</Badge>
+                  <Badge variant="outline">
+                    {event.visibility === 'PUBLIC' ? 'Public' : 'Hidden from public'}
+                  </Badge>
                   <Badge>{event.status}</Badge>
                 </div>
                 <Button asChild size="sm" variant="outline">
                   <Link href={`/organizer/events/${event.id}/edit`}>Edit</Link>
                 </Button>
+                <EventListingButton
+                  eventId={event.id}
+                  title={event.title}
+                  listedPublicly={event.visibility === 'PUBLIC'}
+                  size="sm"
+                  onChanged={(listed) =>
+                    setEvents((current) =>
+                      current.map((item) =>
+                        item.id === event.id
+                          ? { ...item, visibility: listed ? 'PUBLIC' : 'PRIVATE' }
+                          : item,
+                      ),
+                    )
+                  }
+                />
                 <DeleteEventButton
                   eventId={event.id}
                   title={event.title}

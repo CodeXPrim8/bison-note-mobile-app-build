@@ -60,7 +60,7 @@ export function SiteHeader() {
             {isAffiliate ? 'Affiliate desk' : 'Affiliate'}
           </Link>
           <Link href="/gateway" className="transition-colors hover:text-white">
-            Gateway
+            Gateway · Soon
           </Link>
         </nav>
         <div className="flex items-center gap-2">
@@ -121,7 +121,7 @@ export function SiteFooter() {
             Affiliate
           </Link>
           <Link href="/gateway" className="hover:text-white">
-            Gateway
+            Gateway · Soon
           </Link>
           <Link href="/app" className="hover:text-white">
             App

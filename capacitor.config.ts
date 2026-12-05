@@ -21,13 +21,6 @@ const config: CapacitorConfig = {
       'checkout.paystack.com',
       'api.paystack.co',
       'standard.paystack.co',
-      // In-app Google Maps embed (directions stay inside the WebView)
-      'maps.google.com',
-      'www.google.com',
-      '*.google.com',
-      '*.googleapis.com',
-      '*.gstatic.com',
-      'maps.googleapis.com',
     ],
   },
   android: {

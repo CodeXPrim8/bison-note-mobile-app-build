@@ -103,7 +103,11 @@ export function CoverImageField({
           setPreview(e.target.value)
         }}
       />
-      <p className="text-xs text-muted-foreground">JPG, PNG, WEBP, or GIF up to 4MB — or paste a link.</p>
+      <p className="text-xs text-muted-foreground">
+        Best fit: landscape <span className="font-medium text-foreground/80">1600×900 px</span> (16:9).
+        Keep the main subject centered — edges may crop on tickets. JPG or WEBP preferred; PNG/GIF also
+        OK. Max 4MB — or paste a link.
+      </p>
       {message && <p className="text-sm text-destructive">{message}</p>}
     </div>
   )

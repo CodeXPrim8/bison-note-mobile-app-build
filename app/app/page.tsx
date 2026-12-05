@@ -453,17 +453,15 @@ function MobileAppShell() {
           )}
         </div>
 
-        {currentPage !== 'venue-directions' ? (
-          <Navigation
-            currentPage={currentPage}
-            onNavigate={handleNavigate}
-            mode={mode}
-            tipFlow={
-              (currentPage === 'send-bu' || currentPage === 'receive-bu') &&
-              intentFromPageData(pageData) === 'tip'
-            }
-          />
-        ) : null}
+        <Navigation
+          currentPage={currentPage}
+          onNavigate={handleNavigate}
+          mode={mode}
+          tipFlow={
+            (currentPage === 'send-bu' || currentPage === 'receive-bu') &&
+            intentFromPageData(pageData) === 'tip'
+          }
+        />
         <ReferCampaignPopup onOpenRefer={() => handleNavigate('refer')} />
       </div>
     </div>

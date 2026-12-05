@@ -175,13 +175,27 @@ export function EventEditorFields({
           Sales close <Input type="datetime-local" value={form.ticket_sales_end} onChange={(e) => set('ticket_sales_end', e.target.value)} />
         </label>
       </div>
-      <div className="flex gap-2">
-        <Button type="button" variant={visibility === 'PUBLIC' ? 'default' : 'outline'} onClick={() => setVisibility('PUBLIC')}>
-          Public event
-        </Button>
-        <Button type="button" variant={visibility === 'PRIVATE' ? 'default' : 'outline'} onClick={() => setVisibility('PRIVATE')}>
-          Private / invite only
-        </Button>
+      <div className="space-y-2">
+        <p className="text-sm font-semibold">Public listing</p>
+        <p className="text-xs text-muted-foreground">
+          Public shows on the events calendar. Private / invite only hides it from browsing (links and tickets still work).
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant={visibility === 'PUBLIC' ? 'default' : 'outline'}
+            onClick={() => setVisibility('PUBLIC')}
+          >
+            Public calendar
+          </Button>
+          <Button
+            type="button"
+            variant={visibility === 'PRIVATE' ? 'default' : 'outline'}
+            onClick={() => setVisibility('PRIVATE')}
+          >
+            Remove from public
+          </Button>
+        </div>
       </div>
       {setVendorsInviteEnabled ? (
         <div className="space-y-3 rounded-xl border border-sky-500/20 bg-sky-500/5 p-4">

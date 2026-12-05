@@ -5,7 +5,11 @@ import { Navigation } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { TicketPass, type TicketPassTicket } from '@/components/ticket-pass'
 import { isCheckedInTicket } from '@/lib/events/sale'
-import { canShowVenueDirections, type VenueCoords } from '@/lib/maps/venue'
+import {
+  canShowVenueDirections,
+  openVenueInGoogleMaps,
+  type VenueCoords,
+} from '@/lib/maps/venue'
 
 export function ticketEventDirectionsPayload(ticket: TicketPassTicket): VenueCoords | null {
   const event = ticket.event
@@ -29,6 +33,7 @@ export function TicketAdmitCard({
   ticket: TicketPassTicket
   qr?: string
   onClose?: () => void
+  /** Optional hook after opening Google Maps (e.g. close the ticket sheet). */
   onDirection?: (event: VenueCoords) => void
 }) {
   const payload = ticketEventDirectionsPayload(ticket)
@@ -64,7 +69,10 @@ export function TicketAdmitCard({
               <Button
                 className="min-w-0 flex-1 gap-1.5"
                 variant={onClose ? 'default' : 'secondary'}
-                onClick={() => onDirection?.(payload)}
+                onClick={() => {
+                  openVenueInGoogleMaps(payload)
+                  onDirection?.(payload)
+                }}
               >
                 <Navigation className="h-4 w-4" />
                 Direction

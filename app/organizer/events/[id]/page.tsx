@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { DeleteEventButton } from '@/components/organizer/delete-event-button'
+import { EventListingButton } from '@/components/organizer/event-listing-button'
 import { EventVendorsManage } from '@/components/event-vendors-manage'
 
 interface EventDash {
@@ -88,10 +89,28 @@ export default function EventDashboardPage({ params }: { params: Promise<{ id: s
             )}
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline">
             <Link href={`/organizer/events/${id}/edit`}>Edit event</Link>
           </Button>
+          <EventListingButton
+            eventId={id}
+            title={data.event.title}
+            listedPublicly={data.event.visibility === 'PUBLIC'}
+            onChanged={(listed) =>
+              setData((current) =>
+                current
+                  ? {
+                      ...current,
+                      event: {
+                        ...current.event,
+                        visibility: listed ? 'PUBLIC' : 'PRIVATE',
+                      },
+                    }
+                  : current,
+              )
+            }
+          />
           <Button asChild variant="outline">
             <Link href={`/events/${data.event.slug}`}>Public page</Link>
           </Button>

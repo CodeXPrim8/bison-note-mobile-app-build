@@ -706,6 +706,38 @@ export async function insertLiveEvent(
   return { error: 'Event created but could not be loaded' }
 }
 
+/** Toggle public calendar listing without rewriting the whole event. */
+export async function setLiveEventPublicListing(
+  eventId: string,
+  celebrantId: string,
+  listedPublicly: boolean,
+  db: SupabaseClient = createDataClient(),
+): Promise<{ row: Record<string, unknown> } | { error: string; code?: 'NOT_FOUND' | 'FORBIDDEN' }> {
+  const existing = await fetchEventRowBySlug(eventId, db)
+  if (!existing) return { error: 'Event not found', code: 'NOT_FOUND' }
+  const packed = withLiveTiers(existing)
+  const owner = asString(existing.celebrant_id) || packed.organizer_id
+  if (owner !== celebrantId) return { error: 'Not the organizer', code: 'FORBIDDEN' }
+
+  const payload: Record<string, unknown> = {
+    is_public: listedPublicly,
+    strictly_by_invitation: !listedPublicly,
+    visibility: listedPublicly ? 'PUBLIC' : 'PRIVATE',
+  }
+
+  let updated = await db.from('events').update(payload).eq('id', packed.id).select('*').maybeSingle()
+  if (updated.error && /visibility/i.test(updated.error.message || '')) {
+    const { visibility: _omit, ...withoutVisibility } = payload
+    updated = await db.from('events').update(withoutVisibility).eq('id', packed.id).select('*').maybeSingle()
+  }
+  if (updated.error) return { error: liveCreateError(updated.error.message) }
+  if (updated.data) return { row: updated.data as Record<string, unknown> }
+
+  const reloaded = await db.from('events').select('*').eq('id', packed.id).maybeSingle()
+  if (reloaded.data) return { row: reloaded.data as Record<string, unknown> }
+  return { error: 'Listing updated but event could not be loaded' }
+}
+
 export async function updateLiveEvent(
   eventId: string,
   celebrantId: string,

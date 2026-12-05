@@ -30,7 +30,7 @@ const userTabs: NavTab[] = [
     id: 'tickets',
     label: 'Tickets',
     Icon: Ticket,
-    matches: ['events', 'event-info', 'invites'],
+    matches: ['events', 'event-info', 'invites', 'venue-directions'],
   },
   {
     id: 'spraying',
@@ -51,7 +51,7 @@ const celebrantTabs: NavTab[] = [
     Icon: Home,
     matches: ['history', 'redemption', 'receive-bu', 'notifications', 'wallet'],
   },
-  { id: 'tickets', label: 'Tickets', Icon: Ticket, matches: ['events', 'event-info', 'invites'] },
+  { id: 'tickets', label: 'Tickets', Icon: Ticket, matches: ['events', 'event-info', 'invites', 'venue-directions'] },
   { id: 'profile', label: 'Menu', Icon: UserRound },
 ]
 

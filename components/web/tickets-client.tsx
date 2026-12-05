@@ -10,8 +10,6 @@ import { isCheckedInTicket, isEventUpcoming, isEventPast } from '@/lib/events/sa
 import { TicketAdmitCard } from '@/components/ticket-admit'
 import { TicketFeedbackForm } from '@/components/ticket-feedback'
 import { TicketPass } from '@/components/ticket-pass'
-import VenueDirections from '@/components/venue-directions'
-import type { VenueCoords } from '@/lib/maps/venue'
 import type { EventRecord, TicketRecord, TicketTier } from '@/lib/types/database'
 
 interface TicketRow extends TicketRecord {
@@ -25,7 +23,6 @@ export default function TicketsClient() {
   const [qrs, setQrs] = useState<Record<string, string>>({})
   const [message, setMessage] = useState<string | null>(null)
   const [selected, setSelected] = useState<TicketRow | null>(null)
-  const [directions, setDirections] = useState<VenueCoords | null>(null)
   const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
@@ -130,13 +127,9 @@ export default function TicketsClient() {
             ticket={selected}
             qr={qrs[selected.id]}
             onClose={() => setSelected(null)}
-            onDirection={(event) => {
-              setSelected(null)
-              setDirections(event)
-            }}
+            onDirection={() => setSelected(null)}
           />
         )}
-        {directions ? <VenueDirections event={directions} onBack={() => setDirections(null)} /> : null}
         {history.length > 0 && (
           <div className="mt-14">
             <h2 className="text-xl font-bold">History</h2>

@@ -44,6 +44,8 @@ export function isPublicApiPath(pathname: string, method: string): boolean {
   if (pathname.startsWith('/api/events/slug/') && method === 'GET') return true
   if (pathname === '/api/tickets/quote' && method === 'POST') return true
   if (pathname.startsWith('/api/tickets/verify/') && method === 'GET') return true
+  // In-app venue directions (geocode + driving route). GET only.
+  if (pathname.startsWith('/api/maps/') && method === 'GET') return true
   return false
 }
 

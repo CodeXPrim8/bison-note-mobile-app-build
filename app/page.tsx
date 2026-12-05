@@ -107,7 +107,7 @@ export default function WebsiteHome() {
                 <IconTicket className="h-7 w-7" />
               </span>
               <h3>Sell</h3>
-              <p>Checkout on Ƀucks, or keep your own site and deliver tickets through Gateway.</p>
+              <p>Checkout on Ƀucks today — Gateway for your own site is coming soon.</p>
             </div>
             <div className="bu-site-rail-item bu-site-reveal" style={{ animationDelay: '0.2s' }}>
               <span className="bu-site-icon bu-site-icon-cyan">
@@ -129,19 +129,23 @@ export default function WebsiteHome() {
         <p className="bu-site-kicker">Payment gateway</p>
         <h2 className="bu-site-h2">A gateway for your own checkout.</h2>
         <p className="bu-site-copy">
-          Sell tickets and collect on your own site — guests pay through Ƀucks, tickets stay in Ƀucks.
+          Sell tickets and collect on your own site — guests pay through Ƀucks, tickets stay in Ƀucks. Public launch is
+          coming soon.
         </p>
         <div className="bu-site-gateway-row bu-site-reveal">
           <span className="bu-site-icon bu-site-icon-cyber">
             <IconGateway className="h-7 w-7" />
           </span>
           <div>
+            <div className="mb-2 inline-flex items-center rounded-full border border-[color:var(--bu-cyan)]/35 bg-[color:var(--bu-cyan)]/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[color:var(--bu-cyan)]">
+              Coming soon
+            </div>
             <h3 className="bu-site-display text-xl font-bold tracking-tight text-white">Built for developers</h3>
             <p className="bu-site-copy !mt-2">
               Plug Ƀucks Gateway into your website and keep your brand front and centre.
             </p>
             <Link href="/gateway" className="mt-4 inline-flex text-sm font-bold text-[color:var(--bu-cyan)] hover:underline">
-              Explore Gateway →
+              Learn more →
             </Link>
           </div>
         </div>
@@ -197,7 +201,7 @@ export default function WebsiteHome() {
               Open Ƀucks
             </Link>
             <Link href="/gateway" className="bu-site-btn bu-site-btn-ghost">
-              Developer Gateway
+              Gateway · Coming soon
             </Link>
           </div>
         </div>
