@@ -90,18 +90,60 @@ export function googleMapsDirectionsUrl(origin: GeoPoint | null, event?: VenueCo
   return `https://www.google.com/maps/dir/?${params.toString()}`
 }
 
-export function googleMapsEmbedUrl(event?: VenueCoords | null) {
-  const q = venueDestination(event)
-  if (!q) return null
-  return `https://maps.google.com/maps?q=${encodeURIComponent(q)}&z=16&output=embed`
+function googleMapsEmbedApiKey() {
+  return String(process.env.NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY || '').trim() || null
 }
 
-export function googleMapsRouteEmbedUrl(origin: GeoPoint | null, event?: VenueCoords | null) {
+/** Official Embed API (needs browser key). Prefer when configured. */
+function googleMapsEmbedApiUrl(origin: GeoPoint | null, event?: VenueCoords | null) {
+  const key = googleMapsEmbedApiKey()
+  if (!key) return null
   const destination = venueDestination(event)
   if (!destination) return null
-  if (!origin) {
-    return `https://maps.google.com/maps?q=${encodeURIComponent(destination)}&z=15&output=embed`
+  if (origin) {
+    const params = new URLSearchParams({
+      key,
+      origin: `${origin.lat},${origin.lng}`,
+      destination,
+      mode: 'driving',
+    })
+    return `https://www.google.com/maps/embed/v1/directions?${params.toString()}`
   }
-  const saddr = `${origin.lat},${origin.lng}`
-  return `https://maps.google.com/maps?saddr=${encodeURIComponent(saddr)}&daddr=${encodeURIComponent(destination)}&dirflg=d&output=embed`
+  const params = new URLSearchParams({ key, q: destination })
+  return `https://www.google.com/maps/embed/v1/place?${params.toString()}`
+}
+
+/**
+ * Keyless Google Maps embed (pb / mfe). Works in an iframe without Embed API billing.
+ * Coordinate order matches Google’s own redirect from classic dir URLs.
+ */
+function googleMapsPbEmbedUrl(origin: GeoPoint | null, event?: VenueCoords | null) {
+  if (hasCoords(event)) {
+    const dLat = Number(event!.venue_lat)
+    const dLng = Number(event!.venue_lng)
+    if (origin) {
+      return (
+        `https://www.google.com/maps/embed?origin=mfe&pb=` +
+        `!1m10!4m9!3e0!4m3!3m2!1d${origin.lat}!2d${origin.lng}` +
+        `!4m3!3m2!1d${dLat}!2d${dLng}`
+      )
+    }
+    return (
+      `https://www.google.com/maps/embed?origin=mfe&pb=` +
+      `!1m14!1m8!1m0!3m2!1d${dLat}!2d${dLng}!3m2!1i1024!2i768!4f13.1!3m3!1m2!1i1024!2i768!4f13.1`
+    )
+  }
+  const q = venueDestination(event)
+  if (!q) return null
+  // Address / place name — classic embed still redirects into Google’s iframe-safe embed.
+  return `https://maps.google.com/maps?q=${encodeURIComponent(q)}&z=15&output=embed`
+}
+
+export function googleMapsEmbedUrl(event?: VenueCoords | null) {
+  return googleMapsRouteEmbedUrl(null, event)
+}
+
+/** In-app Google Maps iframe URL (never opens the Maps app / external browser). */
+export function googleMapsRouteEmbedUrl(origin: GeoPoint | null, event?: VenueCoords | null) {
+  return googleMapsEmbedApiUrl(origin, event) || googleMapsPbEmbedUrl(origin, event)
 }

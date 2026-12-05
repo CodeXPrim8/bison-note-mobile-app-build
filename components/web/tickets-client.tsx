@@ -136,13 +136,7 @@ export default function TicketsClient() {
             }}
           />
         )}
-        {directions ? (
-          <div className="fixed inset-0 z-40 overflow-y-auto bg-[color:var(--bu-page,#f4f7fb)]">
-            <div className="mx-auto min-h-dvh max-w-lg">
-              <VenueDirections event={directions} onBack={() => setDirections(null)} />
-            </div>
-          </div>
-        ) : null}
+        {directions ? <VenueDirections event={directions} onBack={() => setDirections(null)} /> : null}
         {history.length > 0 && (
           <div className="mt-14">
             <h2 className="text-xl font-bold">History</h2>

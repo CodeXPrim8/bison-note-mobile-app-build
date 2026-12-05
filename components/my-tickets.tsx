@@ -9,6 +9,8 @@ import { isCheckedInTicket, isEventUpcoming } from '@/lib/events/sale'
 import { ticketQrScanString } from '@/lib/tickets/qr-generator'
 import { TicketAdmitCard } from '@/components/ticket-admit'
 import { TicketPass } from '@/components/ticket-pass'
+import VenueDirections from '@/components/venue-directions'
+import type { VenueCoords } from '@/lib/maps/venue'
 import type { EventRecord, TicketRecord, TicketTier } from '@/lib/types/database'
 import { readSessionSnapshot, writeSessionSnapshot, bindAccountSnapshots } from '@/lib/session-snapshot'
 
@@ -37,6 +39,7 @@ export default function MyTickets({
   const [selectedQr, setSelectedQr] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [selected, setSelected] = useState<TicketRow | null>(null)
+  const [directions, setDirections] = useState<VenueCoords | null>(null)
   const [ready, setReady] = useState(() => readCachedTickets().length > 0)
 
   const load = useCallback(
@@ -195,10 +198,13 @@ export default function MyTickets({
           onDirection={(event) => {
             setSelected(null)
             setSelectedQr(null)
-            onNavigate?.('venue-directions', event)
+            setDirections(event)
           }}
         />
       )}
+      {directions ? (
+        <VenueDirections event={directions} onBack={() => setDirections(null)} />
+      ) : null}
     </div>
   )
 }

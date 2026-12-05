@@ -40,23 +40,6 @@ export default function VenueDirectionPreviewPage() {
     [],
   )
 
-  if (directions) {
-    return (
-      <div className="min-h-dvh bg-[color:var(--bu-page,#eef3fb)]">
-        <div className="mx-auto max-w-md">
-          <VenueDirections
-            event={directions}
-            initialOrigin={{ lat: 6.5244, lng: 3.3792 }}
-            onBack={() => {
-              setDirections(null)
-              setTicketOpen(true)
-            }}
-          />
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div className="min-h-dvh bg-[#07101f] px-4 py-8 text-white">
       <div className="mx-auto max-w-md space-y-4">
@@ -64,8 +47,7 @@ export default function VenueDirectionPreviewPage() {
           <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#22e0ff]">Preview</p>
           <h1 className="mt-1 text-2xl font-bold">Ticket Direction</h1>
           <p className="mt-1 text-sm text-white/65">
-            Close left · Direction right. Direction opens an in-app page: map route from your current location to the
-            event venue.
+            Direction opens Google Maps full-screen inside the app shell — not the Maps app, not a browser tab.
           </p>
         </div>
 
@@ -86,6 +68,17 @@ export default function VenueDirectionPreviewPage() {
           onDirection={(event) => {
             setTicketOpen(false)
             setDirections(event)
+          }}
+        />
+      ) : null}
+
+      {directions ? (
+        <VenueDirections
+          event={directions}
+          initialOrigin={{ lat: 6.5244, lng: 3.3792 }}
+          onBack={() => {
+            setDirections(null)
+            setTicketOpen(true)
           }}
         />
       ) : null}
