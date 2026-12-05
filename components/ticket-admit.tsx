@@ -16,6 +16,7 @@ export function ticketEventDirectionsPayload(ticket: TicketPassTicket): VenueCoo
     venue_address: event.venue_address,
     venue_lat: event.venue_lat,
     venue_lng: event.venue_lng,
+    location: (event as { location?: string | null }).location ?? null,
   }
 }
 

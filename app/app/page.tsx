@@ -280,10 +280,13 @@ function MobileAppShell() {
                   ? 'History'
                   : currentPage === 'refer'
                     ? 'Refer & earn'
+                  : currentPage === 'venue-directions'
+                    ? 'Direction'
                   : currentPage
 
   const guestChrome = true
-  const hideTopBar = currentPage === 'dashboard' || currentPage === 'gift-cards'
+  const hideTopBar =
+    currentPage === 'dashboard' || currentPage === 'gift-cards' || currentPage === 'venue-directions'
 
   return (
     <BiometricAppGate>
@@ -296,7 +299,12 @@ function MobileAppShell() {
         )}
 
         <div>
-          {mode === 'user' ? (
+          {currentPage === 'venue-directions' ? (
+            <VenueDirections
+              event={pageData as import('@/lib/maps/venue').VenueCoords | null}
+              onBack={() => handleNavigate('tickets')}
+            />
+          ) : mode === 'user' ? (
             <>
               <div hidden={currentPage !== 'dashboard'}>
                 <Dashboard onNavigate={handleNavigate} />
@@ -347,12 +355,6 @@ function MobileAppShell() {
               {currentPage === 'tickets' && (
                 <MyTickets onNavigate={handleNavigate} ticketId={ticketIdFromPageData(pageData)} />
               )}
-              {currentPage === 'venue-directions' && (
-                <VenueDirections
-                  event={pageData as import('@/lib/maps/venue').VenueCoords | null}
-                  onBack={() => handleNavigate('tickets')}
-                />
-              )}
               {currentPage === 'events' && (
                 <EventsTickets onNavigate={handleNavigate} initialData={pageData as { action?: string; eventId?: string }} />
               )}
@@ -399,12 +401,6 @@ function MobileAppShell() {
               )}
               {currentPage === 'tickets' && (
                 <MyTickets onNavigate={handleNavigate} ticketId={ticketIdFromPageData(pageData)} />
-              )}
-              {currentPage === 'venue-directions' && (
-                <VenueDirections
-                  event={pageData as import('@/lib/maps/venue').VenueCoords | null}
-                  onBack={() => handleNavigate('tickets')}
-                />
               )}
               {currentPage === 'events' && (
                 <EventsTickets onNavigate={handleNavigate} initialData={pageData as { action?: string; eventId?: string }} />

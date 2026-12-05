@@ -1,12 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, LocateFixed, MapPinned, Navigation } from 'lucide-react'
-import { eventVenueLabel } from '@/lib/events/event-details'
+import { useCallback, useEffect, useState } from 'react'
+import { ChevronLeft, LocateFixed, MapPinned } from 'lucide-react'
+import { VenueMap } from '@/components/venue-map'
 import {
   canShowVenueDirections,
-  googleMapsDirectionsUrl,
-  googleMapsRouteEmbedUrl,
+  fetchDrivingRoute,
+  resolveVenuePoint,
+  venueLabel,
   type GeoPoint,
   type VenueCoords,
 } from '@/lib/maps/venue'
@@ -23,15 +24,24 @@ export default function VenueDirections({
 }: {
   event?: VenueCoords | null
   onBack?: () => void
-  /** Optional seed for previews / tests — live GPS still preferred when available. */
   initialOrigin?: GeoPoint | null
 }) {
   const [loc, setLoc] = useState<LocState>(() =>
     initialOrigin ? { status: 'ready', point: initialOrigin } : { status: 'loading' },
   )
-  const venue = eventVenueLabel(event) || String(event?.location || '').trim()
+  const [destination, setDestination] = useState<GeoPoint | null>(() => {
+    const lat = Number(event?.venue_lat)
+    const lng = Number(event?.venue_lng)
+    return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null
+  })
+  const [route, setRoute] = useState<GeoPoint[] | null>(null)
+  const [destError, setDestError] = useState<string | null>(null)
+  const [routing, setRouting] = useState(false)
+
+  const venue = venueLabel(event)
   const title = String(event?.title || '').trim() || 'Event'
   const ready = canShowVenueDirections(event)
+  const origin = loc.status === 'ready' ? loc.point : null
 
   const requestLocation = useCallback(() => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -75,9 +85,47 @@ export default function VenueDirections({
     requestLocation()
   }, [requestLocation])
 
-  const origin = loc.status === 'ready' ? loc.point : null
-  const embed = useMemo(() => googleMapsRouteEmbedUrl(origin, event), [origin, event])
-  const external = useMemo(() => googleMapsDirectionsUrl(origin, event), [origin, event])
+  useEffect(() => {
+    let cancelled = false
+    async function loadDestination() {
+      if (!ready) {
+        setDestError('Venue location is not available for this event yet.')
+        return
+      }
+      setDestError(null)
+      const point = await resolveVenuePoint(event)
+      if (cancelled) return
+      if (!point) {
+        setDestError('Could not find this venue on the map.')
+        setDestination(null)
+        return
+      }
+      setDestination(point)
+    }
+    void loadDestination()
+    return () => {
+      cancelled = true
+    }
+  }, [event, ready])
+
+  useEffect(() => {
+    let cancelled = false
+    async function loadRoute() {
+      if (!origin || !destination) {
+        setRoute(null)
+        return
+      }
+      setRouting(true)
+      const points = await fetchDrivingRoute(origin, destination)
+      if (cancelled) return
+      setRoute(points)
+      setRouting(false)
+    }
+    void loadRoute()
+    return () => {
+      cancelled = true
+    }
+  }, [origin, destination])
 
   return (
     <div className="flex min-h-[calc(100dvh-5.5rem)] flex-col bg-transparent pb-24 text-neutral-950">
@@ -99,25 +147,22 @@ export default function VenueDirections({
       </div>
 
       <div className="mx-4 overflow-hidden rounded-[24px] border border-white/70 bg-white shadow-[0_12px_32px_rgba(7,16,31,0.12)]">
-        <div className="relative bg-neutral-100">
-          {ready && embed ? (
-            <iframe
-              key={embed}
-              title="Route to event"
-              src={embed}
-              className="h-[min(58dvh,420px)] w-full border-0"
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              allowFullScreen
+        <div className="relative h-[min(58dvh,420px)] bg-neutral-100">
+          {destination || origin ? (
+            <VenueMap
+              origin={origin}
+              destination={destination}
+              route={route}
+              className="h-full w-full"
             />
           ) : (
-            <div className="flex h-[min(46dvh,320px)] items-center justify-center px-6 text-center text-sm text-neutral-500">
-              Venue location is not available for this event yet.
+            <div className="flex h-full items-center justify-center px-6 text-center text-sm text-neutral-500">
+              {destError || 'Preparing map…'}
             </div>
           )}
-          {loc.status === 'loading' ? (
+          {loc.status === 'loading' || routing ? (
             <div className="pointer-events-none absolute inset-x-0 top-0 bg-gradient-to-b from-white/95 to-transparent px-4 py-3 text-center text-xs font-semibold text-neutral-600">
-              Finding your location…
+              {loc.status === 'loading' ? 'Finding your location…' : 'Drawing route…'}
             </div>
           ) : null}
         </div>
@@ -161,17 +206,7 @@ export default function VenueDirections({
             </button>
           ) : null}
 
-          {external ? (
-            <a
-              href={external}
-              target="_blank"
-              rel="noreferrer"
-              className="bu-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[color:var(--bu-navy,#0b1733)] px-4 py-3 text-sm font-semibold text-white"
-            >
-              <Navigation className="h-4 w-4" />
-              {origin ? 'Open turn-by-turn in Google Maps' : 'Open venue in Google Maps'}
-            </a>
-          ) : null}
+          {destError ? <p className="text-center text-xs text-red-600">{destError}</p> : null}
         </div>
       </div>
     </div>
