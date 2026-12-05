@@ -18,6 +18,8 @@ const EVENT_COLUMNS = [
   'location',
   'venue_name',
   'venue_address',
+  'venue_lat',
+  'venue_lng',
   'image_url',
   'cover_image_url',
   'ticket_types',

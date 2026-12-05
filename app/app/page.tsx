@@ -37,6 +37,7 @@ const EventInfo = dynamic(() => import('@/components/event-info'), { loading: ()
 const MyTickets = dynamic(() => import('@/components/my-tickets'), { loading: () => pageFallback })
 const Refer = dynamic(() => import('@/components/refer'), { loading: () => pageFallback })
 const BucksCard = dynamic(() => import('@/components/bucks-card'), { loading: () => pageFallback })
+const VenueDirections = dynamic(() => import('@/components/venue-directions'), { loading: () => pageFallback })
 const ReferCampaignPopup = dynamic(() => import('@/components/refer-campaign-popup'), { loading: () => null })
 
 function ticketIdFromPageData(pageData: unknown) {
@@ -346,6 +347,12 @@ function MobileAppShell() {
               {currentPage === 'tickets' && (
                 <MyTickets onNavigate={handleNavigate} ticketId={ticketIdFromPageData(pageData)} />
               )}
+              {currentPage === 'venue-directions' && (
+                <VenueDirections
+                  event={pageData as import('@/lib/maps/venue').VenueCoords | null}
+                  onBack={() => handleNavigate('tickets')}
+                />
+              )}
               {currentPage === 'events' && (
                 <EventsTickets onNavigate={handleNavigate} initialData={pageData as { action?: string; eventId?: string }} />
               )}
@@ -392,6 +399,12 @@ function MobileAppShell() {
               )}
               {currentPage === 'tickets' && (
                 <MyTickets onNavigate={handleNavigate} ticketId={ticketIdFromPageData(pageData)} />
+              )}
+              {currentPage === 'venue-directions' && (
+                <VenueDirections
+                  event={pageData as import('@/lib/maps/venue').VenueCoords | null}
+                  onBack={() => handleNavigate('tickets')}
+                />
               )}
               {currentPage === 'events' && (
                 <EventsTickets onNavigate={handleNavigate} initialData={pageData as { action?: string; eventId?: string }} />

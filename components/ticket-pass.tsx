@@ -120,8 +120,8 @@ export function TicketPass({
                 </p>
               )}
               {venue && (
-                <p className="flex items-center gap-2">
-                  <MapPin className="h-3.5 w-3.5 text-white/50" />
+                <p className="flex items-start gap-2">
+                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/50" />
                   <span className="leading-snug">{venue}</span>
                 </p>
               )}

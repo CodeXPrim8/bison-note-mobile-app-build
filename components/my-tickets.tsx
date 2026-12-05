@@ -29,7 +29,7 @@ export default function MyTickets({
   onNavigate,
   ticketId,
 }: {
-  onNavigate?: (page: string) => void
+  onNavigate?: (page: string, data?: unknown) => void
   ticketId?: string
 }) {
   const { userId } = useAccount()
@@ -191,6 +191,11 @@ export default function MyTickets({
           onClose={() => {
             setSelected(null)
             setSelectedQr(null)
+          }}
+          onDirection={(event) => {
+            setSelected(null)
+            setSelectedQr(null)
+            onNavigate?.('venue-directions', event)
           }}
         />
       )}
