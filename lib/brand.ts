@@ -19,9 +19,12 @@ export const BU_BRAND_RED = '#C41E3A'
 export const BU_BRAND_DARK = BU_BRAND_NAVY_DEEP
 
 export const BU_SITE_NAME = 'Ƀucks'
-export const BU_SITE_TITLE = 'Ƀucks — The digital voucher that moves with you.'
-export const BU_SITE_DESCRIPTION =
-  'Ƀucks is a digital voucher — 1 ɃU = ₦1. Gift it, send it, buy tickets, take payments via Gateway, redeem anytime. Coming to App Store and Google Play.'
+export const BU_SITE_TAGLINE =
+  'A Digital Voucher, Payments and Event Management Platform.'
+export const BU_SITE_PITCH =
+  'Send vouchers. Make payments. Create events. Sell tickets. Enjoy more digital services.'
+export const BU_SITE_TITLE = `Ƀucks — ${BU_SITE_TAGLINE}`
+export const BU_SITE_DESCRIPTION = `Ƀucks is ${BU_SITE_TAGLINE.replace(/\.$/, '')}. ${BU_SITE_PITCH}`
 
 export const BU_CANONICAL_ORIGIN = 'https://buapp.vercel.app'
 

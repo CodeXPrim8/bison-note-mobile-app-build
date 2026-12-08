@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { AffiliateCapture } from '@/components/web/affiliate-capture'
 import { AdSlot } from '@/components/web/ad-slot'
 import { BucksBrandMark } from '@/components/season/brand-mark'
+import { BU_SITE_PITCH, BU_SITE_TAGLINE } from '@/lib/brand'
 import { SeasonStrip } from '@/components/season/season-strip'
 import { clearAccountSnapshots } from '@/lib/session-snapshot'
 
@@ -106,8 +107,7 @@ export function SiteFooter() {
             <BucksBrandMark />
           </p>
           <p className="mt-2 max-w-sm text-sm text-white/55">
-            The digital voucher that moves with you — gift, send, sell tickets, take payments, redeem anytime. Coming to
-            App Store and Google Play.
+            {BU_SITE_TAGLINE} {BU_SITE_PITCH}
           </p>
         </div>
         <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-white/55">

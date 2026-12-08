@@ -13,6 +13,7 @@ import {
   IconTicket,
   IconWallet,
 } from '@/components/web/bu-icons'
+import { BU_SITE_PITCH, BU_SITE_TAGLINE } from '@/lib/brand'
 
 export default function WebsiteHome() {
   return (
@@ -28,10 +29,8 @@ export default function WebsiteHome() {
           <p className="bu-site-brand">
             <BucksBrandMark />
           </p>
-          <h1 className="bu-site-headline">The digital voucher that moves with you.</h1>
-          <p className="bu-site-lede">
-            1 ɃU = ₦1. Gift it. Send it. Sell tickets. Take payments. Redeem anytime.
-          </p>
+          <h1 className="bu-site-headline">{BU_SITE_TAGLINE}</h1>
+          <p className="bu-site-lede">{BU_SITE_PITCH}</p>
           <div className="bu-site-cta-row">
             <Link href="/app" className="bu-site-btn bu-site-btn-primary">
               Open Ƀucks
@@ -193,8 +192,7 @@ export default function WebsiteHome() {
             <BucksBrandMark />
           </p>
           <p className="mt-3 max-w-lg text-base text-white/75">
-            Physical Bison Notes stay ceremonial. The digital voucher is what you gift, spend, and redeem — open Ƀucks
-            and move.
+            {BU_SITE_TAGLINE} {BU_SITE_PITCH}
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link href="/app" className="bu-site-btn bu-site-btn-primary">
