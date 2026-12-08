@@ -5,8 +5,8 @@ import { usePathname } from 'next/navigation'
 import { lockWalletAfterLeavingApp } from '@/lib/auth/app-lock'
 
 /**
- * Website (and any non-wallet route) while logged in must not keep the
- * wallet unlocked. Returning to /app always asks for PIN.
+ * Leaving /app for the website starts the soft-lock away timer.
+ * Return within 1 minute → stay unlocked; after 1 minute → PIN on /app.
  */
 export function AppShellLockWatcher() {
   const pathname = usePathname() || '/'

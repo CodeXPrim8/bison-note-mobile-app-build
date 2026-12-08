@@ -18,7 +18,7 @@ import { PinPadModal } from '@/components/pin-pad-modal'
 
 /**
  * Soft app lock while the login session stays valid.
- * Away under 60s on /app → skip; website visit, cold start, or longer away → PIN.
+ * Away under 60s (background or website) → skip; cold start or longer away → PIN.
  */
 export function BiometricAppGate({ children }: { children: React.ReactNode }) {
   // null = evaluating (avoid flashing wallet before unlock on cold start)
