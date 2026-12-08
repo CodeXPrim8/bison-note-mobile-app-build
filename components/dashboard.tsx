@@ -33,6 +33,24 @@ import { purposeLabel, type PurposeGift } from '@/lib/purpose'
 import { SignedBu } from '@/components/signed-bu'
 import { SmartCampaign } from '@/components/smart-campaign'
 
+const MORE_PREVIEW_MS = 10 * 60 * 1000
+const MORE_PREVIEW_KEY = 'bu_more_preview_until'
+
+function morePreviewOpen() {
+  if (typeof window === 'undefined') return false
+  try {
+    const raw = window.sessionStorage.getItem(MORE_PREVIEW_KEY)
+    if (!raw) {
+      const until = Date.now() + MORE_PREVIEW_MS
+      window.sessionStorage.setItem(MORE_PREVIEW_KEY, String(until))
+      return true
+    }
+    return Date.now() < Number(raw)
+  } catch {
+    return false
+  }
+}
+
 interface HomeMovement {
   id: string
   label: string
@@ -96,6 +114,22 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   const [alertNeon, setAlertNeon] = useState(false)
   const [neonKey, setNeonKey] = useState(0)
   const [gifts, setGifts] = useState<PurposeGift[]>([])
+  const [moreOpen, setMoreOpen] = useState(false)
+
+  useEffect(() => {
+    const open = morePreviewOpen()
+    setMoreOpen(open)
+    if (!open) return
+    try {
+      const until = Number(window.sessionStorage.getItem(MORE_PREVIEW_KEY) || 0)
+      const remaining = Math.max(0, until - Date.now())
+      const timer = window.setTimeout(() => setMoreOpen(false), remaining)
+      return () => window.clearTimeout(timer)
+    } catch {
+      return undefined
+    }
+  }, [])
+
   function applyWalletPayload(transactions: Array<Record<string, unknown>>) {
     cacheAlertsFromWallet(transactions)
     const nextUnread = countUnseenAlerts(transactions)
@@ -362,12 +396,12 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         </div>
         <div className="mt-2 grid grid-cols-5 gap-1.5 sm:mt-3 sm:gap-2">
           {[
-            // VTU tiles (including More / gift cards) stay locked until live go-live.
+            // VTU tiles stay locked until live go-live. More gets a short local preview window.
             { label: 'Airtime', page: 'airtime', Icon: Smartphone, comingSoon: true },
             { label: 'Data', page: 'data', Icon: Wifi, comingSoon: true },
             { label: 'Power', page: 'electricity', Icon: Zap, comingSoon: true },
             { label: 'TV', page: 'tv', Icon: Tv, comingSoon: true },
-            { label: 'More', page: 'gift-cards', Icon: Globe, comingSoon: true },
+            { label: 'More', page: 'gift-cards', Icon: Globe, comingSoon: true, forceOpen: moreOpen },
           ].map(({ label, page, Icon, comingSoon, forceOpen }) => {
             const vtuOpen =
               process.env.NEXT_PUBLIC_VTU_ENABLED === 'true' || process.env.NEXT_PUBLIC_VTU_ENABLED === '1'
