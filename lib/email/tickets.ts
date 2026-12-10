@@ -3,6 +3,7 @@ import QRCode from 'qrcode'
 import { formatEventDateTime } from '@/lib/datetime'
 import { getAppUrl, getResendConfig } from '@/lib/env'
 import { BU_BRAND_RED, BU_SITE_NAME } from '@/lib/brand'
+import { bucksLogoAttachment, bucksLogoHtml } from '@/lib/email/brand-logo'
 import { ticketQrScanString } from '@/lib/tickets/qr-generator'
 import type { TicketRecord } from '@/lib/types/database'
 
@@ -36,7 +37,9 @@ export async function sendTicketEmail(input: {
   }
 
   const origin = getAppUrl()
-  const attachments: Array<{ filename: string; content: Buffer; contentId: string }> = []
+  const logo = await bucksLogoAttachment()
+  const attachments: Array<{ filename: string; content: Buffer; contentId: string; contentType?: string }> = []
+  if (logo) attachments.push(logo)
   const rows: string[] = []
 
   for (const [index, ticket] of input.tickets.entries()) {
@@ -73,7 +76,7 @@ export async function sendTicketEmail(input: {
     to,
     subject: `Your ${BU_SITE_NAME} ticket for ${input.eventTitle}`,
     html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;color:#111">
-      <p style="letter-spacing:0.2em;text-transform:uppercase;font-size:11px;color:${BU_BRAND_RED};font-weight:700">${escapeHtml(BU_SITE_NAME)}</p>
+      ${logo ? bucksLogoHtml(64) : `<p style="letter-spacing:0.2em;text-transform:uppercase;font-size:11px;color:${BU_BRAND_RED};font-weight:700">${escapeHtml(BU_SITE_NAME)}</p>`}
       <h1 style="font-size:24px;margin:8px 0 16px">You're in, ${escapeHtml(input.buyerName || 'guest')}.</h1>
       <p>Your ticket for <strong>${escapeHtml(input.eventTitle)}</strong> is ready. Show the QR or door code at Access.</p>
       ${when ? `<p style="margin:8px 0 0;color:#444">${when}</p>` : ''}

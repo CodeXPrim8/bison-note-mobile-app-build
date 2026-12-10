@@ -19,7 +19,7 @@ import {
 } from '@/lib/admin/platform'
 import { getBuNairaValue } from '@/lib/bu-rate'
 import { adminPaystackSnapshot } from '@/lib/payments/paystack'
-import { settleQualifiedPendingReferrals } from '@/lib/referrals'
+import { listTopSenders } from '@/lib/admin/send-activity'
 
 function dayKey(iso: string) {
   return iso.slice(0, 10)
@@ -36,47 +36,63 @@ function lastDays(n: number) {
   return days
 }
 
+export const dynamic = 'force-dynamic'
+export const revalidate = 0
+
 export async function GET() {
   try {
     const { liveId, db, session } = await requireAdmin()
-    // Pay any missed referral bonuses (friend already funded/spent Ƀ3,000).
-    const referralsSettled = await settleQualifiedPendingReferrals(db, 80).catch(() => 0)
-    const settings = await getPlatformSettings(db)
-    const credits = await listSaleCredits(null, 500)
-    const organiser = credits.filter((row) => row.kind === 'organiser_sale')
-    const affiliate = credits.filter((row) => row.kind === 'affiliate_commission')
 
     // Cover current calendar month + the 14d chart window (and a little slack).
     const historyFrom = `${lastDays(45)[0]}T00:00:00.000Z`
 
-    const [usersRes, walletsRes, txRes, ledgerRes, paymentsRes, eventsRes, withdrawalsRes, adsRes, paystack] =
-      await Promise.all([
-        db.from('users').select('id, email, phone_number, first_name, last_name, account_name, role').limit(4000),
-        db.from('wallets').select('*').limit(8000),
-        db
-          .from('bu_transactions')
-          .select('id, user_id, type, amount, status, created_at, metadata')
-          .gte('created_at', historyFrom)
-          .order('created_at', { ascending: false })
-          .limit(4000),
-        db
-          .from('bu_wallet_ledger')
-          .select('id, user_id, type, naira, direction, created_at, reference, metadata')
-          .gte('created_at', historyFrom)
-          .order('created_at', { ascending: false })
-          .limit(8000),
-        db
-          .from('payments')
-          .select('id, kind, amount, status, created_at, fulfilled_at, metadata, reference')
-          .in('status', ['success', 'settled', 'paid'])
-          .gte('created_at', historyFrom)
-          .order('created_at', { ascending: false })
-          .limit(8000),
-        db.from('events').select('id, name, is_public, celebrant_id, date, created_at').limit(2000),
-        db.from('bu_withdrawals').select('*').order('created_at', { ascending: false }).limit(8000),
-        db.from('bu_ads').select('id, slot, active').limit(200),
-        adminPaystackSnapshot(),
-      ])
+    const [
+      settings,
+      credits,
+      controls,
+      usersRes,
+      walletsRes,
+      txRes,
+      ledgerRes,
+      paymentsRes,
+      eventsRes,
+      withdrawalsRes,
+      adsRes,
+      paystack,
+      topSenders,
+    ] = await Promise.all([
+      getPlatformSettings(db),
+      listSaleCredits(null, 500),
+      listUserControls(db),
+      db.from('users').select('id, email, phone_number, first_name, last_name, account_name, role').limit(4000),
+      db.from('wallets').select('*').limit(8000),
+      db
+        .from('bu_transactions')
+        .select('id, user_id, type, amount, status, created_at, metadata')
+        .gte('created_at', historyFrom)
+        .order('created_at', { ascending: false })
+        .limit(4000),
+      db
+        .from('bu_wallet_ledger')
+        .select('id, user_id, type, naira, direction, created_at, reference, metadata')
+        .gte('created_at', historyFrom)
+        .order('created_at', { ascending: false })
+        .limit(8000),
+      db
+        .from('payments')
+        .select('id, kind, amount, status, created_at, fulfilled_at, metadata, reference')
+        .in('status', ['success', 'settled', 'paid'])
+        .gte('created_at', historyFrom)
+        .order('created_at', { ascending: false })
+        .limit(8000),
+      db.from('events').select('id, name, is_public, celebrant_id, date, created_at').limit(2000),
+      db.from('bu_withdrawals').select('*').order('created_at', { ascending: false }).limit(8000),
+      db.from('bu_ads').select('id, slot, active').limit(200),
+      adminPaystackSnapshot(),
+      listTopSenders(db, { days: 30, limit: 5 }).catch(() => null),
+    ])
+    const organiser = credits.filter((row) => row.kind === 'organiser_sale')
+    const affiliate = credits.filter((row) => row.kind === 'affiliate_commission')
 
     const users = (usersRes.error ? [] : (usersRes.data ?? [])) as Array<Record<string, unknown>>
     const wallets = (walletsRes.error ? [] : (walletsRes.data ?? [])) as Array<Record<string, unknown>>
@@ -86,7 +102,6 @@ export async function GET() {
     const events = (eventsRes.error ? [] : (eventsRes.data ?? [])) as Array<Record<string, unknown>>
     const withdrawals = (withdrawalsRes.error ? [] : (withdrawalsRes.data ?? [])) as Array<Record<string, unknown>>
     const ads = (adsRes.error ? [] : (adsRes.data ?? [])) as Array<Record<string, unknown>>
-    const controls = await listUserControls(db)
 
     const circulation = wallets.reduce((sum, row) => sum + walletNaira(row), 0)
     const pendingWithdrawals = withdrawals.filter((row) => {
@@ -238,7 +253,19 @@ export async function GET() {
       users.find((row) => String(row.id) === liveId) ||
       users.find((row) => String(row.phone_number ?? '').includes(String(session?.phone ?? '').slice(-10)))
 
-    return successResponse({
+    const response = successResponse({
+      generated_at: new Date().toISOString(),
+      senders: topSenders
+        ? topSenders.senders.map((row) => ({
+            user_id: row.user_id,
+            name: row.name,
+            phone: row.phone,
+            send_count: row.send_count,
+            total_bu: row.total_bu,
+            total_naira: row.total_naira,
+            active_days: row.active_days,
+          }))
+        : undefined,
       viewer: displayNameFromUser(viewer ?? { account_name: 'Super Admin' }),
       settings,
       rate: getBuNairaValue(),
@@ -293,8 +320,9 @@ export async function GET() {
         withdrawals: withdrawals.slice(0, 8),
         events: events.slice(0, 8),
       },
-      referrals_settled: referralsSettled,
     })
+    response.headers.set('Cache-Control', 'no-store, max-age=0')
+    return response
   } catch (error) {
     return handleRouteError(error)
   }

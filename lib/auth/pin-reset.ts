@@ -9,6 +9,7 @@ import { strongPinPassword } from '@/lib/auth/auth-password'
 import { normalizePhone, phoneLookupVariants } from '@/lib/phone'
 import { getAppUrl, getBankEncryptionKey, getResendConfig } from '@/lib/env'
 import { BU_SITE_NAME } from '@/lib/brand'
+import { bucksLogoAttachment, bucksLogoHtml } from '@/lib/email/brand-logo'
 import { findProfileByBuId } from '@/lib/auth/live-user'
 
 const OTP_TTL_MS = 15 * 60 * 1000
@@ -139,18 +140,20 @@ async function sendResetEmail(input: { to: string; name: string; otp: string; ph
     const address = match?.[1] || (raw.includes('@') ? raw : 'onboarding@resend.dev')
     return `Bucks <${address}>`
   })()
+  const logo = await bucksLogoAttachment()
   const result = await resend.emails.send({
     from: fromAddress,
     to: input.to,
     subject: `Reset your ${BU_SITE_NAME} PIN`,
     html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;color:#111">
-      <p style="letter-spacing:0.18em;text-transform:uppercase;font-size:11px;font-weight:700;color:#2f7bff">${BU_SITE_NAME}</p>
+      ${logo ? bucksLogoHtml(64) : `<p style="letter-spacing:0.18em;text-transform:uppercase;font-size:11px;font-weight:700;color:#2f7bff">${BU_SITE_NAME}</p>`}
       <h1 style="font-size:22px;margin:8px 0 12px">Reset your PIN</h1>
       <p style="margin:0 0 12px">Hi ${input.name}, use this code to set a new PIN for ɃU ID ending ${input.phoneHint}.</p>
       <p style="font-size:32px;font-weight:700;letter-spacing:0.28em;margin:18px 0">${input.otp}</p>
       <p style="color:#555;margin:0 0 8px">This code expires in 15 minutes. If you did not ask for a reset, ignore this email.</p>
       <p style="margin:16px 0 0"><a href="${origin}/login" style="color:#2f7bff">Open Bucks login</a></p>
     </div>`,
+    attachments: logo ? [logo] : undefined,
   })
   if (result.error) {
     console.error('pin reset email failed', result.error)

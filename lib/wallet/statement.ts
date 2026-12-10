@@ -316,6 +316,7 @@ export function statementEmailHtml(
   account: StatementAccount,
   lines: StatementLine[],
   summary?: StatementSummary,
+  withLogo = true,
 ) {
   const totals = summary ?? summarizeStatement(lines)
   const rows = lines
@@ -329,7 +330,11 @@ export function statementEmailHtml(
     )
     .join('')
   return `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#111">
-    <p style="letter-spacing:0.18em;text-transform:uppercase;font-size:11px;font-weight:700;color:#2f7bff">BUCKS</p>
+    ${
+      withLogo
+        ? '<img src="cid:bucks-logo" width="64" height="64" alt="Bucks" style="display:block;width:64px;height:64px;border:0;border-radius:14px;margin:0 0 12px" />'
+        : '<p style="letter-spacing:0.18em;text-transform:uppercase;font-size:11px;font-weight:700;color:#2f7bff">BUCKS</p>'
+    }
     <h1 style="font-size:22px;margin:8px 0 10px">Your statement of account</h1>
     <p style="margin:0 0 8px;color:#444">Hi ${escape(account.name || 'there')}, here is your wallet statement${account.email ? ` for <strong>${escape(account.email)}</strong>` : ''}.</p>
     <table width="100%" cellpadding="0" cellspacing="0" style="margin:12px 0 18px;background:#f7f9ff;border-radius:12px">

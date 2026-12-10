@@ -33,13 +33,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       title,
       description,
       siteName: BU_SITE_NAME,
-      images: [{ url: '/og.png', width: 1200, height: 630, alt: BU_SITE_NAME }],
+      images: [{ url: '/og.png?v=bucks-mark', width: 1200, height: 630, alt: BU_SITE_NAME }],
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
-      images: ['/og.png'],
+      images: ['/og.png?v=bucks-mark'],
     },
   }
 }

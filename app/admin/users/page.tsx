@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { Mail, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -45,6 +46,7 @@ function statusLabel(row: UserRow) {
 }
 
 export default function AdminUsersPage() {
+  const router = useRouter()
   const [q, setQ] = useState('')
   const [role, setRole] = useState('')
   const [users, setUsers] = useState<UserRow[]>([])
@@ -129,8 +131,9 @@ export default function AdminUsersPage() {
       setMailNote(`${row.name} has no real email on file yet.`)
       return
     }
-    // Placeholder until admin mail composer / Resend send is wired.
-    setMailNote(`Mail ready for ${row.name} · ${row.email}. Sending will be configured next.`)
+    router.push(
+      `${adminAppPath('mail')}?user=${encodeURIComponent(row.id)}&name=${encodeURIComponent(row.name)}`,
+    )
   }
 
   async function createUser() {
@@ -170,16 +173,24 @@ export default function AdminUsersPage() {
             </p>
             {joinedNote ? <p className="mt-2 text-sm font-medium text-emerald-300">{joinedNote}</p> : null}
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setError(null)
-              load().catch((err: Error) => setError(err.message))
-            }}
-          >
-            Refresh now
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild size="sm">
+              <Link href={adminAppPath('mail')}>
+                <Mail className="mr-1.5 h-4 w-4" />
+                Email all users
+              </Link>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setError(null)
+                load().catch((err: Error) => setError(err.message))
+              }}
+            >
+              Refresh now
+            </Button>
+          </div>
         </div>
       </Card>
 

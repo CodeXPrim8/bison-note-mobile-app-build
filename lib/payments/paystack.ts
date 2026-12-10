@@ -506,7 +506,7 @@ export async function fetchPaystackTerminalEventStatus(
 }
 
 export async function adminPaystackSnapshot(): Promise<AdminPaystackSnapshot> {
-  if (balanceCache && Date.now() - balanceCache.at < 20_000) return balanceCache.value
+  if (balanceCache && Date.now() - balanceCache.at < 8_000) return balanceCache.value
   if (!isPaystackConfigured()) {
     const empty = { ready: false, naira: null, currency: 'NGN', error: 'Settlement is not configured' }
     balanceCache = { at: Date.now(), value: empty }

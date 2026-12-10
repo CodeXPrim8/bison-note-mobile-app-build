@@ -56,13 +56,13 @@ export const metadata: Metadata = {
     siteName: BU_SITE_NAME,
     title: BU_SITE_TITLE,
     description: BU_SITE_DESCRIPTION,
-    images: [{ url: '/og.png', width: 1200, height: 630, alt: BU_SITE_NAME }],
+    images: [{ url: '/og.png?v=bucks-mark', width: 1200, height: 630, alt: BU_SITE_NAME }],
   },
   twitter: {
     card: 'summary_large_image',
     title: BU_SITE_TITLE,
     description: BU_SITE_DESCRIPTION,
-    images: ['/og.png'],
+    images: ['/og.png?v=bucks-mark'],
   },
 }
 

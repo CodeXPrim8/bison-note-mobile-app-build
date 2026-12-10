@@ -104,12 +104,15 @@ export async function POST(request: Request) {
 
     const { apiKey, from } = getResendConfig()
     const resend = new Resend(apiKey)
+    const { bucksLogoAttachment } = await import('@/lib/email/brand-logo')
+    const logo = await bucksLogoAttachment()
     const result = await resend.emails.send({
       from: from || 'Bucks <onboarding@resend.dev>',
       to: accountEmail,
       subject: `Your Bucks statement · ${statementFileStamp()}`,
-      html: statementEmailHtml(account, lines, summary),
+      html: statementEmailHtml(account, lines, summary, Boolean(logo)),
       attachments: [
+        ...(logo ? [logo] : []),
         {
           filename,
           content: Buffer.from(pdf),

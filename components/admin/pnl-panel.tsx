@@ -97,27 +97,42 @@ export function AdminPnLPanel({
   useEffect(() => {
     if (!open) return
     let cancelled = false
-    setLoading(true)
-    setError(null)
+    let inFlight = false
     const query =
       period === 'month'
         ? `/api/admin/pnl?period=month${month ? `&month=${encodeURIComponent(month)}` : ''}`
         : `/api/admin/pnl?period=${encodeURIComponent(period)}`
-    adminFetch<PnLPayload>(query)
-      .then((payload) => {
-        if (cancelled) return
-        setData(payload)
-        // Only sync month id while browsing calendar months — never while on rolling windows.
-        if (period === 'month' && payload.month) setMonth(payload.month)
-      })
-      .catch((err: Error) => {
-        if (!cancelled) setError(err.message)
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
+
+    const load = (showLoading: boolean) => {
+      if (inFlight) return
+      if (!showLoading && document.visibilityState === 'hidden') return
+      inFlight = true
+      if (showLoading) {
+        setLoading(true)
+        setError(null)
+      }
+      adminFetch<PnLPayload>(query)
+        .then((payload) => {
+          if (cancelled) return
+          setData(payload)
+          setError(null)
+          // Only sync month id while browsing calendar months — never while on rolling windows.
+          if (period === 'month' && payload.month) setMonth(payload.month)
+        })
+        .catch((err: Error) => {
+          if (!cancelled && showLoading) setError(err.message)
+        })
+        .finally(() => {
+          inFlight = false
+          if (!cancelled) setLoading(false)
+        })
+    }
+
+    load(true)
+    const timer = window.setInterval(() => load(false), 6000)
     return () => {
       cancelled = true
+      window.clearInterval(timer)
     }
   }, [open, period, month])
 

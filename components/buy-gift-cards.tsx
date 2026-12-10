@@ -145,6 +145,16 @@ export default function BuyGiftCards({ onBack }: { onBack?: () => void }) {
   const isPin = step === 'pin'
 
   return (
+    <div className="bu-user-shell mx-auto min-h-full max-w-lg px-4 pb-28 pt-4">
+      <Header title="More" onBack={onBack} />
+      <div className="bu-glass-soft rounded-3xl p-5">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#1f5fd6]">Coming soon</p>
+        <p className="mt-2 text-sm leading-relaxed text-neutral-600">More services will open here soon.</p>
+      </div>
+    </div>
+  )
+
+  return (
     <div
       className={`bu-user-shell mx-auto flex max-w-lg flex-col px-4 ${
         isPin

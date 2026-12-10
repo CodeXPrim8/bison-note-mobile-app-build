@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Users, Wallet, Landmark, TrendingUp, Banknote, TrendingDown, Activity, CircleDollarSign } from 'lucide-react'
 import { Card } from '@/components/ui/card'
@@ -12,6 +12,8 @@ import { AdminPnLPanel, type PnLFocus } from '@/components/admin/pnl-panel'
 import { adminAppPath } from '@/lib/admin/path'
 
 type Overview = {
+  generated_at?: string
+  senders?: SenderPreview[]
   viewer: string
   rate: number
   settings: { bu_naira_value: number; withdrawal_mode: string }
@@ -62,6 +64,7 @@ type Overview = {
 const LINKS = [
   { href: adminAppPath('threats'), label: 'Threat Intel', hint: 'Decoy /admin honeypot incidents' },
   { href: adminAppPath('users'), label: 'Users', hint: 'Lookup, edit, suspend, delete' },
+  { href: adminAppPath('mail'), label: 'Mail', hint: 'Email one user or everyone at once' },
   { href: adminAppPath('activity'), label: 'Activity', hint: 'Who sends the most ɃU' },
   { href: adminAppPath('events'), label: 'Events', hint: 'Unpublish parties, freeze organisers' },
   { href: adminAppPath('withdrawals'), label: 'Withdrawals', hint: 'Approve, reject, auto or manual' },
@@ -80,19 +83,119 @@ type SenderPreview = {
   active_days: number
 }
 
+const CACHE_KEY = 'bu-admin-command-center'
+const LIVE_MS = 4000
+
+function readCachedCenter(): { data: Overview; senders: SenderPreview[] } | null {
+  try {
+    const raw = sessionStorage.getItem(CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { data?: Overview; senders?: SenderPreview[] }
+    if (!parsed?.data?.totals) return null
+    return { data: parsed.data, senders: parsed.senders ?? parsed.data.senders ?? [] }
+  } catch {
+    return null
+  }
+}
+
+function writeCachedCenter(data: Overview, senders: SenderPreview[]) {
+  try {
+    sessionStorage.setItem(CACHE_KEY, JSON.stringify({ data, senders }))
+  } catch {
+    // Storage can be full or blocked; live data still renders.
+  }
+}
+
+function samePayload(left: unknown, right: unknown) {
+  return JSON.stringify(left) === JSON.stringify(right)
+}
+
+function sameOverview(left: Overview | null, right: Overview) {
+  if (!left) return false
+  const { generated_at: _leftAt, ...leftRest } = left
+  const { generated_at: _rightAt, ...rightRest } = right
+  return samePayload(leftRest, rightRest)
+}
+
 export default function SuperAdminPage() {
   const [data, setData] = useState<Overview | null>(null)
   const [senders, setSenders] = useState<SenderPreview[]>([])
   const [error, setError] = useState<string | null>(null)
   const [pnlFocus, setPnlFocus] = useState<PnLFocus | null>(null)
+  const dataRef = useRef<Overview | null>(null)
+  const sendersRef = useRef<SenderPreview[]>([])
 
   useEffect(() => {
-    adminFetch<Overview>('/api/admin/overview')
-      .then(setData)
-      .catch((err: Error) => setError(err.message))
-    adminFetch<{ senders: SenderPreview[] }>('/api/admin/activity/senders?days=30&limit=5')
-      .then((payload) => setSenders(payload.senders ?? []))
-      .catch(() => setSenders([]))
+    dataRef.current = data
+  }, [data])
+
+  useEffect(() => {
+    sendersRef.current = senders
+  }, [senders])
+
+  useLayoutEffect(() => {
+    const cached = readCachedCenter()
+    if (!cached) return
+    setData(cached.data)
+    setSenders(cached.senders)
+    dataRef.current = cached.data
+    sendersRef.current = cached.senders
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    let inFlight = false
+    let timer = 0
+
+    const apply = (overview: Overview) => {
+      const nextSenders = overview.senders ?? sendersRef.current
+      if (!sameOverview(dataRef.current, overview)) setData(overview)
+      if (!samePayload(sendersRef.current, nextSenders)) setSenders(nextSenders)
+      setError(null)
+      writeCachedCenter(overview, nextSenders)
+    }
+
+    const load = async (quiet: boolean) => {
+      if (cancelled || inFlight) return
+      if (quiet && document.visibilityState === 'hidden') return
+      inFlight = true
+      try {
+        const overview = await adminFetch<Overview>('/api/admin/overview')
+        if (cancelled) return
+        if (overview.senders) {
+          apply(overview)
+          return
+        }
+        const activity = await adminFetch<{ senders: SenderPreview[] }>(
+          '/api/admin/activity/senders?days=30&limit=5',
+        ).catch(() => ({ senders: sendersRef.current }))
+        if (cancelled) return
+        apply({ ...overview, senders: activity.senders ?? [] })
+      } catch (err) {
+        if (cancelled) return
+        if (!quiet || !dataRef.current) setError(err instanceof Error ? err.message : 'Could not load command center')
+      } finally {
+        inFlight = false
+      }
+    }
+
+    void load(false)
+    timer = window.setInterval(() => void load(true), LIVE_MS)
+
+    const refreshNow = () => {
+      if (document.visibilityState === 'visible') void load(true)
+    }
+    document.addEventListener('visibilitychange', refreshNow)
+    window.addEventListener('focus', refreshNow)
+    window.addEventListener('online', refreshNow)
+
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshNow)
+      window.removeEventListener('focus', refreshNow)
+      window.removeEventListener('online', refreshNow)
+    }
   }, [])
 
   if (error && !data) {
@@ -104,7 +207,22 @@ export default function SuperAdminPage() {
     )
   }
 
-  if (!data) return <p className="text-muted-foreground">Loading command center…</p>
+  if (!data) {
+    return (
+      <div className="space-y-6" aria-busy="true" aria-live="polite">
+        <div className="rounded-[2rem] border border-amber-400/25 bg-[#121c32] p-6 md:p-8">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.32em] text-amber-300">Super Admin</p>
+          <h1 className="mt-2 text-4xl font-bold tracking-tight md:text-5xl">Command center</h1>
+          <p className="mt-3 text-sm text-muted-foreground">Loading live figures…</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, index) => (
+            <div key={index} className="h-28 animate-pulse rounded-xl border border-white/10 bg-card" />
+          ))}
+        </div>
+      </div>
+    )
+  }
 
   const earned = data.totals.earned ?? 0
   const costs = data.totals.costs ?? 0

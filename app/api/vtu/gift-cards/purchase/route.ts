@@ -21,6 +21,7 @@ function makePreviewCode(brandId: string) {
 
 export async function POST(request: Request) {
   try {
+    throw new ApiError(503, 'VTU_COMING_SOON', 'More services are coming soon.')
     const user = await requireUser()
     const [body, session] = await Promise.all([
       request.json().then((json) => schema.parse(json)),

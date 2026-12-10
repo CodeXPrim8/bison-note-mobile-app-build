@@ -3,6 +3,7 @@ import { ADMIN_APP_PATH, toPublicAdminApiPath } from '@/lib/admin/path'
 export async function adminFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(toPublicAdminApiPath(path), {
     credentials: 'include',
+    cache: 'no-store',
     ...init,
     headers: {
       'Content-Type': 'application/json',
