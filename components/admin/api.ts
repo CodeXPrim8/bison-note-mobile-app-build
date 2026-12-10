@@ -11,7 +11,7 @@ export async function adminFetch<T>(path: string, init?: RequestInit): Promise<T
     },
   })
   const json = await res.json()
-  if (res.status === 401) {
+  if (res.status === 401 && json.code !== 'WRONG_PIN' && json.code !== 'ADMIN_NOT_FOUND') {
     window.location.assign(`/login?next=${encodeURIComponent(ADMIN_APP_PATH)}`)
     throw new Error('Sign in required')
   }

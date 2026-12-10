@@ -66,6 +66,10 @@ export default function AdminUserDetailPage() {
   const [role, setRole] = useState('guest')
   const [note, setNote] = useState('')
   const [credit, setCredit] = useState('')
+  const [walletBusy, setWalletBusy] = useState(false)
+  const [walletAction, setWalletAction] = useState<'credit' | 'debit' | null>(null)
+  const [walletPin, setWalletPin] = useState('')
+  const [walletError, setWalletError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [adminPin, setAdminPin] = useState('')
   const [newUserPin, setNewUserPin] = useState('')
@@ -87,12 +91,17 @@ export default function AdminUserDetailPage() {
 
   async function patch(body: Record<string, unknown>, ok = 'Saved') {
     setError(null)
+    setWalletError(null)
     try {
       await adminFetch(`/api/admin/users/${params.userId}`, { method: 'PATCH', body: JSON.stringify(body) })
       setMessage(ok)
       await load()
+      return true
     } catch (err) {
-      setError((err as Error).message)
+      const message = (err as Error).message
+      setError(message)
+      if (typeof body.credit_naira === 'number') setWalletError(message)
+      return false
     }
   }
 
@@ -395,36 +404,134 @@ export default function AdminUserDetailPage() {
             Save note
           </Button>
         </div>
-        <div className="flex gap-2">
-          <Input
-            placeholder="Adjust naira (use minus to debit)"
-            value={credit}
-            onChange={(e) => setCredit(e.target.value)}
-          />
-          <Button
-            onClick={() => {
-              const naira = Number(credit)
-              if (!Number.isFinite(naira) || naira === 0) return
-              void patch({ credit_naira: naira }, 'Wallet adjusted')
-              setCredit('')
-            }}
-          >
-            Adjust wallet
-          </Button>
+        <div className="space-y-2">
+          <p className="text-xs text-muted-foreground">
+            Credit adds naira to this wallet. Debit removes naira. Your Super Admin PIN is required before either one.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Input
+              inputMode="decimal"
+              placeholder="Amount in naira"
+              value={credit}
+              onChange={(e) => {
+                setCredit(e.target.value.replace(/[^\d.]/g, ''))
+                setWalletAction(null)
+                setWalletPin('')
+              }}
+              className="max-w-[220px]"
+            />
+            <Button
+              disabled={walletBusy}
+              onClick={() => {
+                const naira = Number(credit)
+                if (!Number.isFinite(naira) || naira <= 0) {
+                  setError('Enter an amount greater than zero to credit.')
+                  return
+                }
+                setError(null)
+                setWalletError(null)
+                setWalletPin('')
+                setWalletAction('credit')
+              }}
+            >
+              Credit wallet
+            </Button>
+            <Button
+              variant="outline"
+              disabled={walletBusy}
+              onClick={() => {
+                const naira = Number(credit)
+                if (!Number.isFinite(naira) || naira <= 0) {
+                  setError('Enter an amount greater than zero to debit.')
+                  return
+                }
+                setError(null)
+                setWalletError(null)
+                setWalletPin('')
+                setWalletAction('debit')
+              }}
+            >
+              Debit wallet
+            </Button>
+          </div>
+          {walletAction ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-400/20 bg-amber-500/5 p-3">
+              <p className="w-full text-sm">
+                Enter your Super Admin PIN to {walletAction} {formatNaira(Number(credit) || 0)}.
+              </p>
+              {walletError ? <p className="w-full text-sm text-destructive">{walletError}</p> : null}
+              <Input
+                type="password"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="Super Admin PIN"
+                value={walletPin}
+                onChange={(e) => setWalletPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                className="max-w-[200px]"
+              />
+              <Button
+                disabled={walletBusy || walletPin.length < 4}
+                onClick={() => {
+                  const naira = Number(credit)
+                  if (!Number.isFinite(naira) || naira <= 0 || walletPin.length < 4) {
+                    setError('Enter your Super Admin PIN to continue.')
+                    return
+                  }
+                  const action = walletAction
+                  setWalletBusy(true)
+                  void patch(
+                    { credit_naira: action === 'credit' ? naira : -naira, admin_pin: walletPin },
+                    action === 'credit' ? 'Wallet credited' : 'Wallet debited',
+                  )
+                    .then((ok) => {
+                      if (ok) {
+                        setCredit('')
+                        setWalletAction(null)
+                        setWalletPin('')
+                      }
+                    })
+                    .finally(() => {
+                      setWalletBusy(false)
+                      setWalletPin('')
+                    })
+                }}
+              >
+                {walletBusy ? 'Checking PIN…' : walletAction === 'credit' ? 'Confirm credit' : 'Confirm debit'}
+              </Button>
+              <Button
+                variant="outline"
+                disabled={walletBusy}
+                onClick={() => {
+                  setWalletAction(null)
+                  setWalletPin('')
+                  setWalletError(null)
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          ) : null}
         </div>
       </Card>
       <Card className="p-6">
         <h2 className="font-semibold">History</h2>
         <div className="mt-3 space-y-2 text-sm">
           {data.transactions.length === 0 && <p className="text-muted-foreground">No wallet history.</p>}
-          {data.transactions.map((row) => (
-            <div key={String(row.id)} className="flex justify-between border-b border-white/5 py-2">
-              <span>
-                {String(row.type)} · {String(row.description ?? '')}
-              </span>
-              <span>{formatNaira(Number(row.amount || 0))}</span>
-            </div>
-          ))}
+          {data.transactions.map((row) => {
+            const debit = row.direction === 'debit'
+            const creditRow = row.direction === 'credit'
+            return (
+              <div key={String(row.id)} className="flex justify-between border-b border-white/5 py-2">
+                <span>
+                  {String(row.type)} · {String(row.description ?? '')}
+                </span>
+                <span className={debit ? 'text-rose-300' : creditRow ? 'text-emerald-300' : undefined}>
+                  {debit ? '−' : creditRow ? '+' : ''}
+                  {formatNaira(Number(row.amount || 0))}
+                </span>
+              </div>
+            )
+          })}
         </div>
       </Card>
     </div>
