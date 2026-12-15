@@ -197,6 +197,9 @@ export default function Redemption({
   const [receiverSearch, setReceiverSearch] = useState('')
   const [bankQuery, setBankQuery] = useState('')
   const [bankMenuOpen, setBankMenuOpen] = useState(false)
+  const [detectedMatches, setDetectedMatches] = useState<
+    Array<{ bank_code: string; bank_name: string; account_number: string; account_name: string }>
+  >([])
   const bankPickerRef = useRef<HTMLDivElement | null>(null)
   const [saveBeneficiary, setSaveBeneficiary] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -360,6 +363,7 @@ export default function Redemption({
   useEffect(() => {
     const digits = form.accountNumber.replace(/\D/g, '')
     if (digits.length !== 10) {
+      setDetectedMatches([])
       setForm((current) => (current.accountName ? { ...current, accountName: '' } : current))
       return
     }
@@ -376,6 +380,7 @@ export default function Redemption({
           const json = await res.json()
           if (cancelled) return
           if (!json.status) {
+            setDetectedMatches([])
             setForm((current) => ({ ...current, accountName: '' }))
             setMessage(
               json.message ||
@@ -386,9 +391,29 @@ export default function Redemption({
             return
           }
           setMessage(null)
-          const detectedCode = String(json.data?.bank_code || form.bankCode || '').trim()
-          const detectedName = String(json.data?.bank_name || '').trim()
-          const accountName = String(json.data?.account_name || '')
+
+          const matches = Array.isArray(json.data?.matches)
+            ? (json.data.matches as Array<{
+                bank_code: string
+                bank_name: string
+                account_number: string
+                account_name: string
+              }>)
+            : []
+          const ambiguous = Boolean(json.data?.ambiguous) || matches.length > 1
+
+          // Several phone-wallet / fintech banks matched — user must pick.
+          if (!form.bankCode && ambiguous && matches.length > 1) {
+            setDetectedMatches(matches)
+            setBankMenuOpen(false)
+            setForm((current) => ({ ...current, bankCode: '', accountName: '' }))
+            return
+          }
+
+          const detectedCode = String(json.data?.bank_code || matches[0]?.bank_code || form.bankCode || '').trim()
+          const detectedName = String(json.data?.bank_name || matches[0]?.bank_name || '').trim()
+          const accountName = String(json.data?.account_name || matches[0]?.account_name || '')
+          setDetectedMatches([])
           if (detectedName) setBankQuery(detectedName)
           setBankMenuOpen(false)
           setForm((current) => ({
@@ -399,6 +424,7 @@ export default function Redemption({
         })
         .catch(() => {
           if (!cancelled) {
+            setDetectedMatches([])
             setMessage(
               form.bankCode ? 'Could not verify account number' : 'Could not detect bank for this account',
             )
@@ -407,7 +433,7 @@ export default function Redemption({
         .finally(() => {
           if (!cancelled) setResolving(false)
         })
-    }, 280)
+    }, 120)
     return () => {
       cancelled = true
       window.clearTimeout(timer)
@@ -508,11 +534,30 @@ export default function Redemption({
   function pickBank(option: BankOption) {
     setBankQuery(option.name)
     setBankMenuOpen(false)
+    setDetectedMatches([])
     setPosVendorUserId(null)
     setForm((current) => ({
       ...current,
       bankCode: option.code,
       accountName: '',
+    }))
+  }
+
+  function pickDetectedMatch(match: {
+    bank_code: string
+    bank_name: string
+    account_number: string
+    account_name: string
+  }) {
+    setMessage(null)
+    setBankQuery(match.bank_name)
+    setBankMenuOpen(false)
+    setDetectedMatches([])
+    setForm((current) => ({
+      ...current,
+      bankCode: match.bank_code,
+      accountNumber: match.account_number || current.accountNumber,
+      accountName: match.account_name,
     }))
   }
 
@@ -1000,17 +1045,51 @@ export default function Redemption({
                   value={form.accountNumber}
                   onChange={(e) => {
                     setPosVendorUserId(null)
+                    setDetectedMatches([])
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 10)
+                    const typedBank = banks.find(
+                      (item) => item.name.toLowerCase() === bankQuery.trim().toLowerCase(),
+                    )
                     setForm({
                       ...form,
-                      accountNumber: e.target.value.replace(/\D/g, '').slice(0, 10),
+                      accountNumber: digits,
                       accountName: '',
+                      // Keep bank only if the user typed/chose it in the bank field; otherwise re-detect.
+                      bankCode: typedBank?.code || '',
                     })
                   }}
                   className={fieldClass}
                 />
                 <ScanAccountButton onScan={(raw) => void fillBankFromScan(raw)} />
               </div>
-              {(resolving || form.accountName || form.accountNumber.length === 10) && (
+              {detectedMatches.length > 1 ? (
+                <div className="mt-2.5 space-y-2 rounded-2xl bg-white/55 px-3 py-2.5">
+                  <p className="text-xs font-semibold text-neutral-700">
+                    This number matches {detectedMatches.length} banks — pick one
+                  </p>
+                  <div className="flex flex-col gap-1.5">
+                    {detectedMatches.map((match) => (
+                      <button
+                        key={match.bank_code}
+                        type="button"
+                        onClick={() => pickDetectedMatch(match)}
+                        className="bu-press flex w-full items-center gap-2.5 rounded-xl bg-white/80 px-2.5 py-2 text-left hover:bg-white"
+                      >
+                        <BankLogo bankCode={match.bank_code} bankName={match.bank_name} className="h-8 w-8" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold text-neutral-950">
+                            {match.bank_name}
+                          </span>
+                          <span className="block truncate text-[11px] text-muted-foreground">
+                            {match.account_name}
+                          </span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {(resolving || form.accountName || (form.accountNumber.length === 10 && detectedMatches.length <= 1)) && (
                 <div className="mt-2.5 flex items-center gap-2 rounded-2xl bg-white/55 px-3 py-2 text-sm">
                   {resolving ? (
                     <p className="text-muted-foreground">
@@ -1021,7 +1100,7 @@ export default function Redemption({
                       <CheckCircle className="h-4 w-4 shrink-0 text-emerald-500" />
                       <p className="truncate font-semibold text-neutral-950">{form.accountName}</p>
                     </>
-                  ) : (
+                  ) : detectedMatches.length > 1 ? null : (
                     <p className="text-destructive">Account name not found</p>
                   )}
                 </div>

@@ -124,22 +124,33 @@ export async function GET(request: Request) {
       }
     }
 
-    // OPay-style: NUBAN only → detect bank + account name via Paystack resolve probes.
+    // OPay-style: NUBAN only → probe banks; return every match when phone wallets collide.
     if (accountNumber && !bankCode) {
       const parsed = detectSchema.parse({ account_number: accountNumber })
       if (!isPaystackConfigured()) {
         throw new ApiError(503, 'PAYSTACK_REQUIRED', 'Bank payouts are not available right now.')
       }
-      // Probe preferred offline banks only — skipping guestBanks() avoids a multi-page Paystack catalog fetch.
       const detected = await detectBankFromNuban(parsed.account_number, offlineNgnBanks())
-      if (!detected) {
+      const matches = detected.matches
+      if (!matches.length) {
         throw new ApiError(
           404,
           'BANK_NOT_DETECTED',
           'Could not detect the bank for this account number. Type the bank name and try again.',
         )
       }
-      return successResponse(detected)
+      if (matches.length === 1) {
+        return successResponse({
+          ...matches[0],
+          matches,
+          ambiguous: false,
+        })
+      }
+      return successResponse({
+        account_number: parsed.account_number,
+        matches,
+        ambiguous: true,
+      })
     }
 
     const lite = url.searchParams.get('lite') === '1'
