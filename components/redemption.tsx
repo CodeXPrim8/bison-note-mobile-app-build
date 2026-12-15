@@ -359,38 +359,55 @@ export default function Redemption({
 
   useEffect(() => {
     const digits = form.accountNumber.replace(/\D/g, '')
-    if (digits.length !== 10 || !form.bankCode) {
+    if (digits.length !== 10) {
       setForm((current) => (current.accountName ? { ...current, accountName: '' } : current))
       return
     }
+    // Already verified / detected for this account (+ bank if set).
+    if (form.accountName) return
     let cancelled = false
     setResolving(true)
     const timer = window.setTimeout(() => {
-      fetch(
-        `/api/wallet/withdraw?account_number=${encodeURIComponent(digits)}&bank_code=${encodeURIComponent(form.bankCode)}`,
-        { credentials: 'include' },
-      )
+      const query = form.bankCode
+        ? `account_number=${encodeURIComponent(digits)}&bank_code=${encodeURIComponent(form.bankCode)}`
+        : `account_number=${encodeURIComponent(digits)}`
+      fetch(`/api/wallet/withdraw?${query}`, { credentials: 'include' })
         .then(async (res) => {
           const json = await res.json()
           if (cancelled) return
           if (!json.status) {
             setForm((current) => ({ ...current, accountName: '' }))
-            setMessage(json.message || 'Could not verify account number')
+            setMessage(
+              json.message ||
+                (form.bankCode
+                  ? 'Could not verify account number'
+                  : 'Could not detect bank — type the bank name'),
+            )
             return
           }
           setMessage(null)
+          const detectedCode = String(json.data?.bank_code || form.bankCode || '').trim()
+          const detectedName = String(json.data?.bank_name || '').trim()
+          const accountName = String(json.data?.account_name || '')
+          if (detectedName) setBankQuery(detectedName)
+          setBankMenuOpen(false)
           setForm((current) => ({
             ...current,
-            accountName: String(json.data?.account_name || ''),
+            bankCode: detectedCode || current.bankCode,
+            accountName,
           }))
         })
         .catch(() => {
-          if (!cancelled) setMessage('Could not verify account number')
+          if (!cancelled) {
+            setMessage(
+              form.bankCode ? 'Could not verify account number' : 'Could not detect bank for this account',
+            )
+          }
         })
         .finally(() => {
           if (!cancelled) setResolving(false)
         })
-    }, 450)
+    }, 280)
     return () => {
       cancelled = true
       window.clearTimeout(timer)
@@ -922,7 +939,7 @@ export default function Redemption({
                 Bank
               </label>
               <div ref={bankPickerRef} className="relative mt-1.5">
-                <div className="flex items-center gap-2 rounded-2xl border border-white/70 bg-white/55 px-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] focus-within:border-primary/40 focus-within:bg-white/75">
+                <div className="flex h-12 items-center gap-2 rounded-xl border border-neutral-200/80 bg-secondary px-3.5 focus-within:border-primary/35 focus-within:bg-white">
                   <input
                     value={bankQuery}
                     onChange={(e) => {
@@ -945,7 +962,7 @@ export default function Redemption({
                     }}
                     placeholder="Type bank name"
                     autoComplete="off"
-                    className="h-11 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                    className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
                   />
                   <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                 </div>
@@ -996,7 +1013,9 @@ export default function Redemption({
               {(resolving || form.accountName || form.accountNumber.length === 10) && (
                 <div className="mt-2.5 flex items-center gap-2 rounded-2xl bg-white/55 px-3 py-2 text-sm">
                   {resolving ? (
-                    <p className="text-muted-foreground">Looking up account…</p>
+                    <p className="text-muted-foreground">
+                      {form.bankCode ? 'Looking up account…' : 'Detecting bank…'}
+                    </p>
                   ) : form.accountName ? (
                     <>
                       <CheckCircle className="h-4 w-4 shrink-0 text-emerald-500" />

@@ -22,6 +22,7 @@ import { creditFaceThenCharge, debitFaceThenCharge } from '@/lib/wallet/move'
 import { pinSchema } from '@/lib/auth/pin'
 import { verifySessionPin } from '@/lib/auth/verify-session-pin'
 import { resolveNuban } from '@/lib/payments/paystack'
+import { detectBankFromNuban } from '@/lib/payments/nuban-detect'
 import {
   createPayoutRecipient,
   guestBanks,
@@ -59,6 +60,10 @@ const schema = z.object({
 
 const resolveSchema = z.object({
   bank_code: z.string().min(2),
+  account_number: z.string().regex(/^\d{10}$/, 'Account number must be a 10-digit NUBAN'),
+})
+
+const detectSchema = z.object({
   account_number: z.string().regex(/^\d{10}$/, 'Account number must be a 10-digit NUBAN'),
 })
 
@@ -119,6 +124,24 @@ export async function GET(request: Request) {
       }
     }
 
+    // OPay-style: NUBAN only → detect bank + account name via Paystack resolve probes.
+    if (accountNumber && !bankCode) {
+      const parsed = detectSchema.parse({ account_number: accountNumber })
+      if (!isPaystackConfigured()) {
+        throw new ApiError(503, 'PAYSTACK_REQUIRED', 'Bank payouts are not available right now.')
+      }
+      // Probe preferred offline banks only — skipping guestBanks() avoids a multi-page Paystack catalog fetch.
+      const detected = await detectBankFromNuban(parsed.account_number, offlineNgnBanks())
+      if (!detected) {
+        throw new ApiError(
+          404,
+          'BANK_NOT_DETECTED',
+          'Could not detect the bank for this account number. Type the bank name and try again.',
+        )
+      }
+      return successResponse(detected)
+    }
+
     const lite = url.searchParams.get('lite') === '1'
     const db = tryCreateAdminClient() ?? createDataClient()
     const [withdrawalRows, maintenance] = await Promise.all([
@@ -158,20 +181,24 @@ export async function POST(request: Request) {
   try {
     const { user, liveId } = await liveUser()
     const db = tryCreateAdminClient() ?? createDataClient()
-    const control = await getUserControl(liveId, db)
-    const sessionControl = liveId === user.id ? control : await getUserControl(user.id, db)
-    if (control.suspended || control.deleted_at || sessionControl.suspended || sessionControl.deleted_at) {
-      throw new ApiError(403, 'ACCOUNT_SUSPENDED', 'This ɃU account is suspended.')
-    }
-    const settings = await getPlatformSettings(db)
     const body = schema.parse(await request.json())
     const session = await readBuSession()
     const phone = session?.phone_e164 || session?.phone
-    const pinCheck = await verifySessionPin({
-      userId: liveId,
-      phone,
-      pin: body.pin,
-    })
+
+    const [control, sessionControl, settings, pinCheck] = await Promise.all([
+      getUserControl(liveId, db),
+      liveId === user.id ? Promise.resolve(null) : getUserControl(user.id, db),
+      getPlatformSettings(db),
+      verifySessionPin({
+        userId: liveId,
+        phone,
+        pin: body.pin,
+      }),
+    ])
+    const effectiveSessionControl = sessionControl ?? control
+    if (control.suspended || control.deleted_at || effectiveSessionControl.suspended || effectiveSessionControl.deleted_at) {
+      throw new ApiError(403, 'ACCOUNT_SUSPENDED', 'This ɃU account is suspended.')
+    }
     if ('wrongPin' in pinCheck) {
       throw new ApiError(401, 'WRONG_PIN', 'Incorrect transaction PIN.')
     }
