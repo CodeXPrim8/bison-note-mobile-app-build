@@ -98,23 +98,68 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null
 }
 
+function firstNonEmpty(...values: unknown[]): string | null {
+  for (const value of values) {
+    const text = value == null ? '' : String(value).trim()
+    if (text) return text
+  }
+  return null
+}
+
 function parsePayResponse(raw: unknown, requestId: string): VtpassPayResult {
+  // Live auth failures sometimes return a bare JSON string: "Invalid Credentials."
+  if (typeof raw === 'string') {
+    const message = raw.trim() || 'VTpass rejected the request.'
+    const code = /invalid credentials/i.test(message) ? '087' : ''
+    console.error('vtpass pay failed', { code, message, requestId, raw })
+    return {
+      ok: false,
+      pending: false,
+      code,
+      requestId,
+      transactionId: null,
+      status: null,
+      message:
+        code === '087'
+          ? 'VTpass rejected the API keys (INVALID CREDENTIALS). Copy live api-key, public-key, and secret-key from VTpass → Account → API Keys into .env.local, then restart the server.'
+          : message,
+      token: null,
+      units: null,
+      customerName: null,
+      raw,
+    }
+  }
+
   const body = asRecord(raw) ?? {}
   // Some VTpass responses put the result only in response_description ("000").
-  const code = String(body.code ?? body.response_description ?? '').trim()
   const content = asRecord(body.content)
   const tx = asRecord(content?.transactions) ?? asRecord(content)
   const status = tx ? String(tx.status ?? '') : null
   const transactionId = tx?.transactionId != null ? String(tx.transactionId) : null
-  const message = String(
-    (body.code != null ? body.response_description : null) ?? body.message ?? status ?? 'VTpass response',
-  )
+  const responseDescription = firstNonEmpty(body.response_description, body.message, content?.error, body.error, status)
+  const code = firstNonEmpty(body.code, responseDescription) || ''
+  let message =
+    firstNonEmpty(
+      body.response_description,
+      body.message,
+      content?.error,
+      body.error,
+      status,
+      code && code !== '000' ? `VTpass error ${code}` : null,
+    ) || 'VTpass did not return a clear status. Check wallet balance, product whitelist, and API keys.'
+  if (code === '087' || /invalid credentials/i.test(message)) {
+    message =
+      'VTpass rejected the API keys (INVALID CREDENTIALS). Copy live api-key, public-key, and secret-key from VTpass → Account → API Keys into .env.local, then restart the server.'
+  }
   const ok = code === '000' || /^successful$/i.test(String(body.response_description ?? ''))
   const pending = code === '099' || /pending/i.test(status || '') || /pending/i.test(message)
   const tokenRaw = body.token ?? body.purchased_code ?? tx?.extras
   const token = tokenRaw != null && String(tokenRaw).trim() ? String(tokenRaw).replace(/^Token\s*:\s*/i, '').trim() : null
   const units = body.units != null ? String(body.units) : null
   const customerName = body.customerName != null ? String(body.customerName) : null
+  if (!ok) {
+    console.error('vtpass pay failed', { code, message, status, requestId, raw })
+  }
   return {
     ok,
     pending: !ok && pending,
@@ -147,7 +192,15 @@ export async function vtpassPayAirtime(input: {
       phone: input.phone,
     }),
   })
-  const raw = await res.json().catch(() => ({ message: `HTTP ${res.status}` }))
+  const raw = await res.json().catch(() => ({
+    message: `VTpass HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}`,
+  }))
+  if (!res.ok && asRecord(raw) && !asRecord(raw)?.code && !asRecord(raw)?.response_description) {
+    return parsePayResponse(
+      { ...asRecord(raw), message: asRecord(raw)?.message || `VTpass HTTP ${res.status}` },
+      requestId,
+    )
+  }
   return parsePayResponse(raw, requestId)
 }
 

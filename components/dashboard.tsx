@@ -363,9 +363,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         </div>
         <div className="mt-2 grid grid-cols-5 gap-1.5 sm:mt-3 sm:gap-2">
           {[
-            // VTU tiles stay Coming soon until go-live; More stays locked too.
-            { label: 'Airtime', page: 'airtime', Icon: Smartphone, comingSoon: true },
-            { label: 'Data', page: 'data', Icon: Wifi, comingSoon: true },
+            // Airtime + Data open when VTU env is on. Power / TV / More stay Coming soon.
+            { label: 'Airtime', page: 'airtime', Icon: Smartphone, comingSoon: false },
+            { label: 'Data', page: 'data', Icon: Wifi, comingSoon: false },
             { label: 'Power', page: 'electricity', Icon: Zap, comingSoon: true },
             { label: 'TV', page: 'tv', Icon: Tv, comingSoon: true },
             { label: 'More', page: 'gift-cards', Icon: Globe, comingSoon: true },
