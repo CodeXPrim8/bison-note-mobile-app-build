@@ -32,6 +32,7 @@ import { PurposeIcon } from '@/components/icons/purpose-icons'
 import { purposeLabel, type PurposeGift } from '@/lib/purpose'
 import { SignedBu } from '@/components/signed-bu'
 import { SmartCampaign } from '@/components/smart-campaign'
+import { BillsLaunchPopup } from '@/components/bills-launch-popup'
 
 interface HomeMovement {
   id: string
@@ -427,6 +428,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
       </div>
 
       <SmartCampaign />
+      <BillsLaunchPopup onNavigate={onNavigate} />
     </div>
   )
 }
