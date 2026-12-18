@@ -85,6 +85,7 @@ export default function BuyElectricity({ onBack }: { onBack?: () => void }) {
   const [labelPreset, setLabelPreset] = useState<string | null>(null)
   const [customLabel, setCustomLabel] = useState('')
   const [saveMeter, setSaveMeter] = useState(true)
+  const [claimCashback, setClaimCashback] = useState(false)
   const [savedMeters, setSavedMeters] = useState<SavedMeter[]>([])
   const [history, setHistory] = useState<PowerHistoryEntry[]>([])
   const [receipt, setReceipt] = useState<{
@@ -92,6 +93,7 @@ export default function BuyElectricity({ onBack }: { onBack?: () => void }) {
     disco: string
     meter: string
     bu: number
+    cashbackBu: number
     reference: string
     token: string | null
     units: string | null
@@ -101,8 +103,9 @@ export default function BuyElectricity({ onBack }: { onBack?: () => void }) {
     const n = Number(amount.replace(/[^\d]/g, ''))
     return Number.isFinite(n) ? n : 0
   }, [amount])
+  const cashbackPreview = useMemo(() => (naira >= 1000 ? Math.round(naira * 0.02 * 100) / 100 : 0), [naira])
   const previewNetwork = useMemo(() => detectNetwork(phone), [phone])
-  const canVerify = meterNumber.length >= 8 && phone.trim().length >= 10 && naira >= 500
+  const canVerify = meterNumber.length >= 8 && phone.trim().length >= 10 && naira >= 1000
 
   const meterNickname = useMemo(() => {
     if (labelPreset === 'Custom') return customLabel.trim()
@@ -255,6 +258,7 @@ export default function BuyElectricity({ onBack }: { onBack?: () => void }) {
           amount_naira: naira,
           phone,
           customer_name: customerName,
+          claim_cashback: claimCashback,
           pin,
         }),
       })
@@ -304,6 +308,7 @@ export default function BuyElectricity({ onBack }: { onBack?: () => void }) {
         disco: String(json.data.disco_name || disco.name),
         meter: paidMeter,
         bu: Number(json.data.bu),
+        cashbackBu: Number(json.data.cashback_bu || 0),
         reference: paidRef,
         token: paidToken,
         units: paidUnits,
@@ -589,14 +594,51 @@ export default function BuyElectricity({ onBack }: { onBack?: () => void }) {
             <div className="mt-3 flex items-center gap-2 rounded-2xl border border-neutral-200/80 bg-secondary px-3.5 focus-within:border-primary/35 focus-within:bg-white">
               <span className="text-lg font-bold text-neutral-400">₦</span>
               <input
-                value={amount}
+                type="text"
+                value={amount ? Number(amount.replace(/[^\d]/g, '')).toLocaleString('en-NG') : ''}
                 onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ''))}
                 inputMode="numeric"
                 placeholder="Custom amount"
                 className="h-12 w-full bg-transparent text-base font-bold text-[#07101f] outline-none placeholder:font-semibold placeholder:text-neutral-400"
               />
             </div>
-            <p className="mt-2 text-xs text-neutral-500">₦500 – ₦100,000 · paid from your ɃU wallet</p>
+            <p className="mt-2 text-xs text-neutral-500">₦1,000 – ₦100,000 · paid from your ɃU wallet</p>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={claimCashback}
+              onClick={() => setClaimCashback((prev) => !prev)}
+              className={`bu-press mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 text-left transition ${
+                claimCashback
+                  ? 'border-emerald-500/40 bg-emerald-500/10'
+                  : 'border-black/8 bg-white/80'
+              }`}
+            >
+              <div>
+                <p className="text-xs font-bold text-[#07101f]">Earn 2% cashback on this purchase</p>
+                <p className="mt-0.5 text-[11px] font-medium text-neutral-600">
+                  {claimCashback
+                    ? cashbackPreview > 0
+                      ? `You'll get ₦${formatBu(cashbackPreview)} cashback back to your wallet`
+                      : '2% cashback enabled for this purchase'
+                    : cashbackPreview > 0
+                      ? `Tap to opt in · get ₦${formatBu(cashbackPreview)} cashback`
+                      : 'Tap to opt in for 2% cashback'}
+                </p>
+              </div>
+              <span
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${
+                  claimCashback ? 'bg-emerald-500' : 'bg-neutral-300'
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                    claimCashback ? 'translate-x-5' : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
+            </button>
           </div>
 
           <button
@@ -693,8 +735,48 @@ export default function BuyElectricity({ onBack }: { onBack?: () => void }) {
                 <span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Pay</span>
                 <span className="text-lg font-bold text-[#07101f]">₦{naira.toLocaleString('en-NG')}</span>
               </div>
+              {claimCashback && cashbackPreview > 0 ? (
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-emerald-500/10 px-3 py-2">
+                  <span className="text-xs font-semibold text-emerald-800">2% Cashback</span>
+                  <span className="text-sm font-bold text-emerald-700">
+                    You&apos;ll get ₦{formatBu(cashbackPreview)} back
+                  </span>
+                </div>
+              ) : null}
             </div>
           </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={claimCashback}
+            onClick={() => setClaimCashback((prev) => !prev)}
+            className={`bu-press flex w-full items-center justify-between gap-3 rounded-[22px] border px-4 py-3.5 text-left transition ${
+              claimCashback
+                ? 'border-emerald-500/40 bg-emerald-500/10'
+                : 'border-black/8 bg-white/85'
+            }`}
+          >
+            <div>
+              <p className="text-sm font-bold text-[#07101f]">Earn 2% cashback on this purchase</p>
+              <p className="mt-0.5 text-xs text-neutral-600">
+                {claimCashback
+                  ? `+${formatBu(Math.round(naira * 0.02 * 100) / 100)} ɃU will be credited to your wallet`
+                  : `Tap to opt in · get +${formatBu(Math.round(naira * 0.02 * 100) / 100)} ɃU back`}
+              </p>
+            </div>
+            <span
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${
+                claimCashback ? 'bg-emerald-500' : 'bg-neutral-300'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                  claimCashback ? 'translate-x-5' : 'translate-x-0.5'
+                }`}
+              />
+            </span>
+          </button>
 
           <button
             type="button"
@@ -712,6 +794,7 @@ export default function BuyElectricity({ onBack }: { onBack?: () => void }) {
             className="bu-press w-full rounded-full bg-gradient-to-r from-[#2f7bff] to-[#8b5cf6] py-3.5 text-sm font-bold text-white shadow-[0_14px_30px_rgba(47,123,255,0.28)]"
           >
             Pay {naira.toLocaleString('en-NG')} ɃU
+            {claimCashback && cashbackPreview > 0 ? ` · Get ₦${formatBu(cashbackPreview)} cashback` : ''}
           </button>
         </div>
       ) : null}
@@ -751,6 +834,11 @@ export default function BuyElectricity({ onBack }: { onBack?: () => void }) {
             </div>
           ) : null}
           <p className="text-lg font-bold text-[#07101f]">{formatBu(receipt.bu)} ɃU</p>
+          {receipt.cashbackBu > 0 ? (
+            <p className="inline-block rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700">
+              +{formatBu(receipt.cashbackBu)} ɃU cashback credited to your wallet
+            </p>
+          ) : null}
           <p className="break-all text-[11px] text-neutral-400">{receipt.reference}</p>
           <button
             type="button"
@@ -760,6 +848,7 @@ export default function BuyElectricity({ onBack }: { onBack?: () => void }) {
               setVerifiedMeter(null)
               setCustomerName(null)
               setAddress(null)
+              setClaimCashback(false)
             }}
             className="bu-press w-full rounded-full bg-black/5 py-3 text-sm font-semibold text-[#0b1733]/80"
           >
@@ -784,7 +873,10 @@ export default function BuyElectricity({ onBack }: { onBack?: () => void }) {
           destination: `${disco.short} · ${meterType}`,
           accountNumber: verifiedMeter || meterNumber,
           amount: `₦${naira.toLocaleString('en-NG')}`,
-          amountHint: `${formatBu(naira)} ɃU · Electricity`,
+          amountHint:
+            claimCashback && cashbackPreview > 0
+              ? `${formatBu(naira)} ɃU · +₦${formatBu(cashbackPreview)} cashback`
+              : `${formatBu(naira)} ɃU · Electricity`,
         }}
         busy={pinBusy}
         error={pinError}

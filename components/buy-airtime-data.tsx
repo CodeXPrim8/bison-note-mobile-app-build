@@ -46,8 +46,10 @@ export default function BuyAirtimeData({
     phone: string
     network: string
     bu: number
+    cashbackBu: number
     reference: string
   } | null>(null)
+  const [claimCashback, setClaimCashback] = useState(false)
 
   const title = kind === 'airtime' ? 'Airtime' : 'Data'
   const vtuOpen =
@@ -58,6 +60,8 @@ export default function BuyAirtimeData({
   }, [customAmount])
   const payNaira = selected?.naira ?? (kind === 'airtime' && customNaira >= 50 ? customNaira : 0)
   const canPay = Boolean(selected) || (kind === 'airtime' && customNaira >= 50)
+  const cashbackPreview = payNaira > 0 ? Math.round(payNaira * 0.02 * 100) / 100 : 0
+  const showCashback = claimCashback && cashbackPreview > 0
   const usingMyNumber =
     Boolean(myNumber) && phone.replace(/\D/g, '') === myNumber.replace(/\D/g, '')
   const previewNetwork = useMemo(() => detectNetwork(phone), [phone])
@@ -76,6 +80,7 @@ export default function BuyAirtimeData({
     setMessage(null)
     setReceipt(null)
     setPinOpen(false)
+    setClaimCashback(false)
   }, [kind])
 
   useEffect(() => {
@@ -182,6 +187,7 @@ export default function BuyAirtimeData({
         pin,
         network: network?.id,
         product_id: selected?.id ?? `airtime-${network?.id}-custom`,
+        claim_cashback: claimCashback,
       }
       if (!selected && kind === 'airtime') {
         body.custom_naira = customNaira
@@ -203,8 +209,10 @@ export default function BuyAirtimeData({
         phone: String(json.data.phone),
         network: String(json.data.network).toUpperCase(),
         bu: Number(json.data.bu),
+        cashbackBu: Number(json.data.cashback_bu || 0),
         reference: String(json.data.reference),
       })
+      setClaimCashback(false)
       setStep('done')
       applySpendBu(Number(json.data.bu), { refresh: true })
       void refreshWallet()
@@ -349,6 +357,40 @@ export default function BuyAirtimeData({
             ) : null}
           </div>
 
+          <button
+            type="button"
+            role="switch"
+            aria-checked={claimCashback}
+            onClick={() => setClaimCashback((prev) => !prev)}
+            className={`bu-press flex w-full items-center justify-between gap-3 rounded-[22px] border px-4 py-3 text-left transition ${
+              claimCashback ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-black/8 bg-white/85'
+            }`}
+          >
+            <div>
+              <p className="text-sm font-bold text-[#07101f]">Earn 2% cashback on this purchase</p>
+              <p className="mt-0.5 text-xs text-neutral-600">
+                {claimCashback
+                  ? cashbackPreview > 0
+                    ? `You'll get ₦${formatBu(cashbackPreview)} cashback back to your wallet`
+                    : '2% cashback on — pick an amount'
+                  : cashbackPreview > 0
+                    ? `Tap to opt in · get ₦${formatBu(cashbackPreview)} cashback`
+                    : 'Tap to opt in for 2% cashback'}
+              </p>
+            </div>
+            <span
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${
+                claimCashback ? 'bg-emerald-500' : 'bg-neutral-300'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                  claimCashback ? 'translate-x-5' : 'translate-x-0.5'
+                }`}
+              />
+            </span>
+          </button>
+
           {kind === 'airtime' ? (
             <div className="bu-glass-soft rounded-[24px] p-4">
               <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-500">
@@ -368,6 +410,11 @@ export default function BuyAirtimeData({
                 />
               </div>
               <p className="mt-1.5 text-xs text-neutral-500">₦50 – ₦50,000</p>
+              {showCashback ? (
+                <p className="mt-2 rounded-xl bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-700">
+                  You&apos;ll get ₦{formatBu(cashbackPreview)} back
+                </p>
+              ) : null}
             </div>
           ) : null}
 
@@ -465,7 +512,9 @@ export default function BuyAirtimeData({
                 className="bu-press w-full rounded-full bg-gradient-to-r from-[#2f7bff] to-[#8b5cf6] py-3.5 text-sm font-bold text-white shadow-[0_14px_34px_rgba(47,123,255,0.35)] disabled:opacity-40"
               >
                 {canPay
-                  ? `Pay ${payNaira.toLocaleString('en-NG')} ɃU`
+                  ? `Pay ${payNaira.toLocaleString('en-NG')} ɃU${
+                      showCashback ? ` · Get ₦${formatBu(cashbackPreview)} cashback` : ''
+                    }`
                   : kind === 'airtime'
                     ? 'Select or enter an amount'
                     : 'Select a data plan'}
@@ -489,6 +538,11 @@ export default function BuyAirtimeData({
             </p>
           </div>
           <p className="text-lg font-bold text-[#07101f]">{formatBu(receipt.bu)} ɃU</p>
+          {receipt.cashbackBu > 0 ? (
+            <p className="inline-block rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700">
+              +{formatBu(receipt.cashbackBu)} ɃU cashback credited to your wallet
+            </p>
+          ) : null}
           <p className="break-all text-[11px] text-neutral-400">{receipt.reference}</p>
           <button
             type="button"
@@ -514,7 +568,9 @@ export default function BuyAirtimeData({
               }`
             : `${network?.name ?? title}${kind === 'airtime' ? ' · Custom' : ''}`,
           amount: `₦${payNaira.toLocaleString('en-NG')}`,
-          amountHint: `${formatBu(payNaira)} ɃU · ${title}`,
+          amountHint: showCashback
+            ? `${formatBu(payNaira)} ɃU · +₦${formatBu(cashbackPreview)} cashback`
+            : `${formatBu(payNaira)} ɃU · ${title}`,
         }}
         busy={pinBusy}
         error={pinError}

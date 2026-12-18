@@ -14,6 +14,7 @@ const schema = z.object({
   product_id: z.string().min(3).max(80),
   custom_naira: z.number().int().min(50).max(50000).optional(),
   network: z.enum(['mtn', 'airtel', 'glo', '9mobile']).optional(),
+  claim_cashback: z.boolean().optional().default(false),
   pin: pinSchema,
 })
 
@@ -50,6 +51,7 @@ export async function POST(request: Request) {
       productId: body.product_id,
       customNaira: body.custom_naira,
       networkId: body.network,
+      claimCashback: body.claim_cashback,
     })
 
     return successResponse(result)

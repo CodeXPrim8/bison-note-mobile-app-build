@@ -8,6 +8,7 @@ import { findCatalogItem, type VtuProductKind } from '@/lib/vtu/catalog'
 import { detectNetwork, localPhoneFromInput, type VtuNetworkId } from '@/lib/vtu/networks'
 import { isVtuProviderConfigured } from '@/lib/vtu/provider'
 import { isVtpassConfigured, makeVtpassRequestId, vtpassDataPlans, vtpassPayAirtime, vtpassPayData } from '@/lib/vtu/vtpass'
+import { creditVtuCashback } from '@/lib/vtu/cashback'
 
 export { isVtuProviderConfigured } from '@/lib/vtu/provider'
 
@@ -37,6 +38,7 @@ export async function purchaseVtu(input: {
   productId: string
   customNaira?: number
   networkId?: VtuNetworkId
+  claimCashback?: boolean
 }) {
   const phone = localPhoneFromInput(input.phone)
   if (!phone) {
@@ -128,12 +130,23 @@ export async function purchaseVtu(input: {
           })
 
     if (pay.ok) {
+      const cashbackBu = input.claimCashback
+        ? await creditVtuCashback(db, {
+            userId: input.userId,
+            faceNaira: priced.face,
+            reference,
+            kind: product.kind,
+            label: `${networkId.toUpperCase()} ${product.kind === 'airtime' ? 'Airtime' : 'Data'}`,
+          })
+        : 0
+
       return {
         label: product.label,
         phone,
         network: networkId,
         naira: priced.face,
         bu: priced.debit,
+        cashback_bu: cashbackBu,
         reference: pay.requestId || reference,
         provider_status: pay.status || 'delivered',
         transaction_id: pay.transactionId,

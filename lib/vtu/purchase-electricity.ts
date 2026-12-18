@@ -7,6 +7,7 @@ import { reverseFailedDebit } from '@/lib/wallet/reverse'
 import { findElectricityDisco, type ElectricityDiscoId, type ElectricityMeterType } from '@/lib/vtu/electricity'
 import { isVtuProviderConfigured } from '@/lib/vtu/provider'
 import { isVtpassConfigured, makeVtpassRequestId, vtpassPayElectricity, vtpassVerifyMeter } from '@/lib/vtu/vtpass'
+import { creditVtuCashback } from '@/lib/vtu/cashback'
 import { localPhoneFromInput } from '@/lib/vtu/networks'
 
 export async function verifyElectricityMeter(input: {
@@ -49,6 +50,7 @@ export async function purchaseElectricity(input: {
   amountNaira: number
   phone: string
   customerName?: string | null
+  claimCashback?: boolean
 }) {
   if (!isVtuProviderConfigured() || !isVtpassConfigured()) {
     throw new ApiError(503, 'VTU_NOT_CONFIGURED', 'Electricity payments are not connected yet. Your ɃU was not charged.')
@@ -61,8 +63,8 @@ export async function purchaseElectricity(input: {
     throw new ApiError(400, 'INVALID_METER', 'Enter a valid meter number.')
   }
   const amount = Math.round(Number(input.amountNaira) || 0)
-  if (amount < 500 || amount > 100000) {
-    throw new ApiError(400, 'INVALID_AMOUNT', 'Enter an amount between ₦500 and ₦100,000.')
+  if (amount < 1000 || amount > 100000) {
+    throw new ApiError(400, 'INVALID_AMOUNT', 'Enter an amount between ₦1,000 and ₦100,000.')
   }
   const phone = localPhoneFromInput(input.phone)
   if (!phone) {
@@ -128,6 +130,16 @@ export async function purchaseElectricity(input: {
     })
 
     if (pay.ok) {
+      const cashbackBu = input.claimCashback
+        ? await creditVtuCashback(db, {
+            userId: input.userId,
+            faceNaira: priced.face,
+            reference,
+            kind: 'electricity',
+            label: `${disco.short} Power`,
+          })
+        : 0
+
       return {
         label: `${disco.short} · ₦${amount.toLocaleString('en-NG')}`,
         disco: disco.id,
@@ -138,6 +150,7 @@ export async function purchaseElectricity(input: {
         customer_name: customerName,
         naira: priced.face,
         bu: priced.debit,
+        cashback_bu: cashbackBu,
         reference: pay.requestId || reference,
         provider_status: pay.status || 'delivered',
         transaction_id: pay.transactionId,

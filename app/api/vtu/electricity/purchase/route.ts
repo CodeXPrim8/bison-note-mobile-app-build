@@ -13,9 +13,10 @@ const schema = z.object({
   disco: z.string().min(3).max(40),
   meter_number: z.string().min(8).max(24),
   meter_type: z.enum(['prepaid', 'postpaid']),
-  amount_naira: z.number().int().min(500).max(100000),
+  amount_naira: z.number().int().min(1000).max(100000),
   phone: z.string().min(7).max(20),
   customer_name: z.string().max(120).optional().nullable(),
+  claim_cashback: z.boolean().optional().default(false),
   pin: pinSchema,
 })
 
@@ -56,6 +57,7 @@ export async function POST(request: Request) {
       amountNaira: body.amount_naira,
       phone: body.phone,
       customerName: body.customer_name,
+      claimCashback: body.claim_cashback,
     })
 
     return successResponse(result)

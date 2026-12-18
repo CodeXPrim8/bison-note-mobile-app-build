@@ -19,7 +19,7 @@ export const BU_MIN_WITHDRAW = 100
 export const BU_WITHDRAW_PLATFORM_FEE = 0
 /** Flat Bucks keep on charged send-to-bank (not applied during free volume). */
 export const BU_WITHDRAW_PLATFORM_FLAT = 25
-export const BU_VTU_MARKUP = 1.02
+export const BU_VTU_MARKUP = 1
 export const BU_SPRAY_NOTES = [200, 500, 1000] as const
 export const BU_BUY_PRESETS = [100, 500, 1000, 2000, 5000, 10000, 20000, 50000] as const
 
