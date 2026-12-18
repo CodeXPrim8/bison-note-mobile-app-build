@@ -50,6 +50,8 @@ export default function Profile({ onNavigate, theme, onThemeChange, initialView 
   const [signedIn, setSignedIn] = useState(Boolean(displayName))
   const [buId, setBuId] = useState<string | null>(null)
   const [phoneRaw, setPhoneRaw] = useState<string | null>(null)
+  const [buTag, setBuTag] = useState<string | null>(null)
+  const [tagDraft, setTagDraft] = useState('')
   const [email, setEmail] = useState<string | null>(null)
   const [emailDraft, setEmailDraft] = useState('')
   const [settingsBusy, setSettingsBusy] = useState(false)
@@ -84,6 +86,9 @@ export default function Profile({ onNavigate, theme, onThemeChange, initialView 
           const contact = json.data.profile?.email ?? json.data.user.email ?? null
           setEmail(contact)
           setEmailDraft(contact ?? '')
+          const tag = String(profile?.username || '').trim()
+          setBuTag(tag || null)
+          setTagDraft(tag)
           if (profile?.phone_e164) {
             setBuId(displayBuId(profile.phone_e164))
             setPhoneRaw(String(profile.phone_e164))
@@ -131,6 +136,51 @@ export default function Profile({ onNavigate, theme, onThemeChange, initialView 
       setEmail(saved || null)
       setEmailDraft(saved || '')
       setSettingsMessage(json.message ?? 'Email saved')
+    } catch {
+      setSettingsBusy(false)
+      setSettingsError(true)
+      setSettingsMessage('Could not reach ɃU.')
+    }
+  }
+
+  async function saveTag() {
+    const value = tagDraft.trim()
+    if (value.length < 2) {
+      setSettingsError(true)
+      setSettingsMessage('Tag must be at least 2 characters.')
+      return
+    }
+    if (buTag && value === buTag) {
+      setSettingsError(false)
+      setSettingsMessage('That is already your Bucks tag.')
+      return
+    }
+    setSettingsBusy(true)
+    setSettingsMessage(null)
+    setSettingsError(false)
+    try {
+      const res = await fetch('/api/me', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tag: value }),
+      })
+      const json = await res.json()
+      setSettingsBusy(false)
+      if (!json.status) {
+        setSettingsError(true)
+        setSettingsMessage(json.message ?? 'Could not update tag')
+        return
+      }
+      const saved = String(json.data?.profile?.username || value).trim()
+      setBuTag(saved || null)
+      setTagDraft(saved)
+      try {
+        window.sessionStorage.removeItem('bu_tag_claim_skip')
+      } catch {
+        // ignore
+      }
+      setSettingsMessage(json.message ?? 'Tag saved')
     } catch {
       setSettingsBusy(false)
       setSettingsError(true)
@@ -213,11 +263,6 @@ export default function Profile({ onNavigate, theme, onThemeChange, initialView 
     onClick?: () => void
   }> = [
     {
-      Icon: Radio,
-      title: 'Data and Airtime',
-      desc: 'Buy data and airtime from your ɃU wallet',
-    },
-    {
       Icon: CreditCard,
       title: 'Card',
       desc: 'Join waitlist for the physical NFC card',
@@ -239,6 +284,7 @@ export default function Profile({ onNavigate, theme, onThemeChange, initialView 
           </div>
           <div className="flex-1">
             <h2 className="text-xl font-bold">{name || '\u00a0'}</h2>
+            {buTag ? <p className="text-sm opacity-90">@{buTag}</p> : null}
             {buId && <p className="text-sm opacity-90">ɃU ID {buId}</p>}
             {!signedIn && (
               <a href="/login?next=/app" className="mt-1 inline-block text-sm font-semibold underline">
@@ -346,6 +392,21 @@ export default function Profile({ onNavigate, theme, onThemeChange, initialView 
               </div>
             )}
             <div>
+              <label className="text-xs text-muted-foreground" htmlFor="account-tag">
+                Bucks tag
+              </label>
+              <input
+                id="account-tag"
+                value={tagDraft}
+                onChange={(e) => setTagDraft(e.target.value.slice(0, 32))}
+                placeholder="e.g. Henry"
+                className="mt-1 w-full rounded-lg border border-border bg-secondary px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
+              />
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Unique. Friends send you ɃU with this tag inside Bucks.
+              </p>
+            </div>
+            <div>
               <label className="text-xs text-muted-foreground" htmlFor="account-email">
                 Email
               </label>
@@ -364,6 +425,16 @@ export default function Profile({ onNavigate, theme, onThemeChange, initialView 
               </p>
             )}
             <div className="flex flex-col gap-2">
+              {tagDraft.trim() !== (buTag ?? '') ? (
+                <button
+                  type="button"
+                  disabled={settingsBusy}
+                  onClick={() => void saveTag()}
+                  className="w-full cursor-pointer rounded-lg bg-neutral-950 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  {settingsBusy ? 'Saving…' : buTag ? 'Save tag' : 'Claim tag'}
+                </button>
+              ) : null}
               <button
                 type="button"
                 disabled={settingsBusy}

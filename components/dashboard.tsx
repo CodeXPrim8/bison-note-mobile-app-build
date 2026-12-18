@@ -363,11 +363,11 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         </div>
         <div className="mt-2 grid grid-cols-5 gap-1.5 sm:mt-3 sm:gap-2">
           {[
-            // Airtime + Data + Power open when VTU env is on. TV / More stay Coming soon.
+            // Airtime + Data + Power + TV open when VTU env is on. More stays Coming soon.
             { label: 'Airtime', page: 'airtime', Icon: Smartphone, comingSoon: false },
             { label: 'Data', page: 'data', Icon: Wifi, comingSoon: false },
             { label: 'Power', page: 'electricity', Icon: Zap, comingSoon: false },
-            { label: 'TV', page: 'tv', Icon: Tv, comingSoon: true },
+            { label: 'TV', page: 'tv', Icon: Tv, comingSoon: false },
             { label: 'More', page: 'gift-cards', Icon: Globe, comingSoon: true },
           ].map(({ label, page, Icon, comingSoon }) => {
             const vtuOpen =

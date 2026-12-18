@@ -24,7 +24,7 @@ export type VtuDataPlan = {
 
 export type VtuCatalogItem = VtuAirtimeOption | VtuDataPlan
 
-const AIRTIME_AMOUNTS = [100, 200, 500, 1000, 2000, 5000, 10000] as const
+const AIRTIME_AMOUNTS = [100, 200, 500, 1000, 2000, 5000, 10000, 20000] as const
 
 const DATA_PLANS: Record<VtuNetworkId, Array<{ dataLabel: string; validity: string; naira: number }>> = {
   mtn: [

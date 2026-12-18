@@ -14,7 +14,7 @@ const schema = z.object({
   meter_number: z.string().min(8).max(24),
   meter_type: z.enum(['prepaid', 'postpaid']),
   amount_naira: z.number().int().min(1000).max(100000),
-  phone: z.string().min(7).max(20),
+  phone: z.string().max(20).optional().nullable(),
   customer_name: z.string().max(120).optional().nullable(),
   claim_cashback: z.boolean().optional().default(false),
   pin: pinSchema,
@@ -49,13 +49,14 @@ export async function POST(request: Request) {
       throw new ApiError(400, 'PIN_NOT_SET', 'Create your transaction PIN at signup before paying electricity.')
     }
 
+    const receiptPhone = (body.phone || '').trim() || phone || ''
     const result = await purchaseElectricity({
       userId,
       discoId: body.disco as ElectricityDiscoId,
       meterNumber: body.meter_number,
       meterType: body.meter_type,
       amountNaira: body.amount_naira,
-      phone: body.phone,
+      phone: receiptPhone,
       customerName: body.customer_name,
       claimCashback: body.claim_cashback,
     })

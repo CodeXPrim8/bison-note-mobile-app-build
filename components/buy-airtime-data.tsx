@@ -58,8 +58,9 @@ export default function BuyAirtimeData({
     const n = Number(customAmount.replace(/[^\d]/g, ''))
     return Number.isFinite(n) ? n : 0
   }, [customAmount])
-  const payNaira = selected?.naira ?? (kind === 'airtime' && customNaira >= 50 ? customNaira : 0)
-  const canPay = Boolean(selected) || (kind === 'airtime' && customNaira >= 50)
+  const validCustomAirtime = kind === 'airtime' && customNaira >= 50 && customNaira <= 50000
+  const payNaira = selected?.naira ?? (validCustomAirtime ? customNaira : 0)
+  const canPay = Boolean(selected) || validCustomAirtime
   const cashbackPreview = payNaira > 0 ? Math.round(payNaira * 0.02 * 100) / 100 : 0
   const showCashback = claimCashback && cashbackPreview > 0
   const usingMyNumber =
@@ -69,6 +70,16 @@ export default function BuyAirtimeData({
     () => (kind === 'data' ? arrangeDataPlans(products) : []),
     [kind, products],
   )
+  const dataBounds = useMemo(() => {
+    if (kind !== 'data' || products.length === 0) return { min: 50, max: 50000 }
+    let min = Infinity
+    let max = 0
+    for (const p of products) {
+      if (p.naira > 0 && p.naira < min) min = p.naira
+      if (p.naira > max) max = p.naira
+    }
+    return { min: Number.isFinite(min) ? min : 50, max: max || 50000 }
+  }, [kind, products])
 
   useEffect(() => {
     setStep('phone')
@@ -157,13 +168,13 @@ export default function BuyAirtimeData({
 
   function openPin() {
     setMessage(null)
-    if (kind === 'airtime' && !selected && customNaira >= 50) {
+    if (kind === 'airtime' && !selected && validCustomAirtime) {
       setPinError(null)
       setPinOpen(true)
       return
     }
     if (!selected) {
-      setMessage(kind === 'airtime' ? 'Choose an amount or enter a custom amount.' : 'Choose a data plan.')
+      setMessage(kind === 'airtime' ? 'Enter an amount between ₦50 and ₦50,000.' : 'Choose a data plan.')
       return
     }
     setPinError(null)
@@ -172,7 +183,7 @@ export default function BuyAirtimeData({
 
   function pickProduct(item: VtuCatalogItem) {
     setSelected(item)
-    setCustomAmount('')
+    setCustomAmount(String(item.naira))
     setMessage(null)
     setPinError(null)
   }
@@ -222,6 +233,42 @@ export default function BuyAirtimeData({
       setPinBusy(false)
     }
   }
+
+  const cashbackToggle = (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={claimCashback}
+      onClick={() => setClaimCashback((prev) => !prev)}
+      className={`bu-press flex w-full items-center justify-between gap-3 rounded-[22px] border px-4 py-3 text-left transition ${
+        claimCashback ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-black/8 bg-white/85'
+      }`}
+    >
+      <div>
+        <p className="text-sm font-bold text-[#07101f]">Earn 2% cashback on this purchase</p>
+        <p className="mt-0.5 text-xs text-neutral-600">
+          {claimCashback
+            ? cashbackPreview > 0
+              ? `You'll get ₦${formatBu(cashbackPreview)} cashback back to your wallet`
+              : '2% cashback on — pick an amount'
+            : cashbackPreview > 0
+              ? `Tap to opt in · get ₦${formatBu(cashbackPreview)} cashback`
+              : 'Tap to opt in for 2% cashback'}
+        </p>
+      </div>
+      <span
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${
+          claimCashback ? 'bg-emerald-500' : 'bg-neutral-300'
+        }`}
+      >
+        <span
+          className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+            claimCashback ? 'translate-x-5' : 'translate-x-0.5'
+          }`}
+        />
+      </span>
+    </button>
+  )
 
   if (!vtuOpen) {
     return (
@@ -312,158 +359,164 @@ export default function BuyAirtimeData({
 
 
       {step === 'products' && network ? (
-        <div className="space-y-4 pb-28">
-          <div className="bu-glass-soft flex items-center justify-between gap-3 rounded-[24px] px-4 py-3.5">
-            <div className="flex min-w-0 items-center gap-3">
-              <NetworkLogo networkId={network.id} className="h-11 w-11" />
-              <div className="min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-500">To</p>
-                <p className="truncate text-base font-bold text-[#07101f]">{phone}</p>
-                {usingMyNumber ? (
-                  <p className="mt-0.5 text-[11px] font-semibold text-[#1f5fd6]">Your Bucks number</p>
-                ) : null}
+        <div className="space-y-3.5 pb-28">
+          <div className="bu-glass-soft rounded-[24px] px-4 py-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <NetworkLogo networkId={network.id} className="h-11 w-11 shrink-0" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className="inline-block h-2 w-2 rounded-full"
+                      style={{ backgroundColor: network.color }}
+                    />
+                    <p className="text-[11px] font-bold uppercase tracking-[0.12em]" style={{ color: network.color }}>
+                      {network.name}
+                    </p>
+                  </div>
+                  <p className="mt-0.5 truncate text-base font-bold text-[#07101f]">{phone}</p>
+                  {usingMyNumber ? (
+                    <p className="text-[11px] font-semibold text-[#1f5fd6]">Your Bucks number</p>
+                  ) : null}
+                </div>
               </div>
-            </div>
-            <div className="text-right">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-500">Network</p>
-              <p className="text-base font-bold" style={{ color: network.color }}>
-                {network.name}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className="bu-press rounded-full bg-black/5 px-3 py-1.5 text-xs font-semibold text-[#0b1733]/75"
-              onClick={() => {
-                setStep('phone')
-                setSelected(null)
-                setCustomAmount('')
-              }}
-            >
-              Change number
-            </button>
-            {myNumber && !usingMyNumber ? (
               <button
                 type="button"
-                onClick={useMyNumber}
-                disabled={busy}
-                className="bu-press inline-flex items-center gap-1.5 rounded-full bg-[#2f7bff]/10 px-3 py-1.5 text-xs font-bold text-[#1f5fd6]"
+                className="bu-press shrink-0 rounded-full bg-black/5 px-3 py-1.5 text-xs font-semibold text-[#0b1733]/80"
+                onClick={() => {
+                  setStep('phone')
+                  setSelected(null)
+                  setCustomAmount('')
+                }}
               >
-                <ContactRound className="h-3.5 w-3.5" />
-                Use my number
+                Change
               </button>
+            </div>
+            {myNumber && !usingMyNumber ? (
+              <div className="mt-2.5 border-t border-black/5 pt-2.5">
+                <button
+                  type="button"
+                  onClick={useMyNumber}
+                  disabled={busy}
+                  className="bu-press inline-flex items-center gap-1.5 rounded-full bg-[#2f7bff]/10 px-3 py-1.5 text-xs font-bold text-[#1f5fd6]"
+                >
+                  <ContactRound className="h-3.5 w-3.5" />
+                  Switch to my number
+                </button>
+              </div>
             ) : null}
           </div>
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={claimCashback}
-            onClick={() => setClaimCashback((prev) => !prev)}
-            className={`bu-press flex w-full items-center justify-between gap-3 rounded-[22px] border px-4 py-3 text-left transition ${
-              claimCashback ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-black/8 bg-white/85'
-            }`}
-          >
-            <div>
-              <p className="text-sm font-bold text-[#07101f]">Earn 2% cashback on this purchase</p>
-              <p className="mt-0.5 text-xs text-neutral-600">
-                {claimCashback
-                  ? cashbackPreview > 0
-                    ? `You'll get ₦${formatBu(cashbackPreview)} cashback back to your wallet`
-                    : '2% cashback on — pick an amount'
-                  : cashbackPreview > 0
-                    ? `Tap to opt in · get ₦${formatBu(cashbackPreview)} cashback`
-                    : 'Tap to opt in for 2% cashback'}
-              </p>
-            </div>
-            <span
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${
-                claimCashback ? 'bg-emerald-500' : 'bg-neutral-300'
-              }`}
-            >
-              <span
-                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                  claimCashback ? 'translate-x-5' : 'translate-x-0.5'
-                }`}
-              />
-            </span>
-          </button>
-
           {kind === 'airtime' ? (
-            <div className="bu-glass-soft rounded-[24px] p-4">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-500">
-                Custom amount
-              </p>
-              <div className="mt-2 flex items-center gap-2">
-                <span className="text-lg font-bold text-neutral-400">₦</span>
+            <div className="bu-glass-soft rounded-[26px] p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-500">
+                  Amount
+                </p>
+                <span className="rounded-full bg-black/5 px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[#0b1733]/75">
+                  Min ₦50 – Max ₦50,000
+                </span>
+              </div>
+
+              <div className="mt-3 flex items-center gap-2 rounded-2xl border border-neutral-200/90 bg-white px-3.5 focus-within:border-[#2f7bff] focus-within:ring-2 focus-within:ring-[#2f7bff]/15">
+                <span className="text-xl font-bold text-neutral-400">₦</span>
                 <input
-                  value={customAmount}
+                  type="text"
+                  value={customAmount ? Number(customAmount.replace(/[^\d]/g, '')).toLocaleString('en-NG') : ''}
                   onChange={(e) => {
                     setCustomAmount(e.target.value.replace(/[^\d]/g, ''))
                     setSelected(null)
                   }}
                   inputMode="numeric"
-                  placeholder="750"
-                  className="w-full rounded-2xl border border-black/8 bg-white px-3 py-3 text-lg font-bold outline-none focus:border-[#2f7bff]"
+                  placeholder="Enter amount"
+                  className="h-12 w-full bg-transparent text-xl font-bold text-[#07101f] outline-none placeholder:text-base placeholder:font-semibold placeholder:text-neutral-400"
                 />
               </div>
-              <p className="mt-1.5 text-xs text-neutral-500">₦50 – ₦50,000</p>
-              {showCashback ? (
-                <p className="mt-2 rounded-xl bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-700">
-                  You&apos;ll get ₦{formatBu(cashbackPreview)} back
-                </p>
-              ) : null}
-            </div>
-          ) : null}
 
-          {kind === 'airtime' ? (
-            <div>
-              <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-500">
-                Quick amounts
-              </p>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="mt-3 grid grid-cols-4 gap-2">
                 {products.map((item, index) => {
-                  const active = selected?.id === item.id
+                  const active = selected?.id === item.id || (!selected && customNaira === item.naira)
                   return (
                     <button
                       key={`${item.id}-${index}`}
                       type="button"
                       onClick={() => pickProduct(item)}
-                      className={`bu-press relative rounded-[22px] border px-3.5 py-3.5 text-left transition ${
+                      className={`bu-press rounded-2xl border px-1.5 py-2.5 text-center transition ${
                         active
-                          ? 'border-[#2f7bff] bg-[#2f7bff]/12 shadow-[0_10px_24px_rgba(47,123,255,0.16)]'
-                          : 'border-black/8 bg-white/90'
+                          ? 'border-[#0b1733] bg-[#0b1733] text-white shadow-sm'
+                          : 'border-black/8 bg-white/90 text-[#07101f]'
                       }`}
                     >
-                      {active ? (
-                        <span className="absolute right-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#2f7bff] text-white">
-                          <Check className="h-3 w-3" strokeWidth={3} />
-                        </span>
-                      ) : null}
-                      <p className="pr-5 text-[15px] font-bold text-[#07101f]">{item.label}</p>
-                      <p className="mt-1 text-xs text-neutral-500">{item.naira.toLocaleString('en-NG')} ɃU</p>
+                      <p className="text-xs font-bold sm:text-sm">{item.label}</p>
                     </button>
                   )
                 })}
               </div>
-              <p className="mt-3 text-center text-[11px] text-neutral-500">Select an amount, then tap Pay</p>
+
+              {showCashback ? (
+                <p className="mt-3 rounded-xl bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-700">
+                  You&apos;ll get ₦{formatBu(cashbackPreview)} cashback back to your wallet
+                </p>
+              ) : null}
             </div>
-          ) : (
-            <div className="space-y-5">
+          ) : null}
+
+          {cashbackToggle}
+
+          {kind === 'airtime' ? null : (
+            <div className="space-y-3">
+              <div className="bu-glass-soft rounded-[26px] p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-500">
+                    Data plan
+                  </p>
+                  <span className="rounded-full bg-black/5 px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[#0b1733]/75">
+                    Min ₦{dataBounds.min.toLocaleString('en-NG')} – Max ₦{dataBounds.max.toLocaleString('en-NG')}
+                  </span>
+                </div>
+
+                <div className="mt-3 flex items-center gap-2 rounded-2xl border border-neutral-200/90 bg-white px-3.5 focus-within:border-[#2f7bff] focus-within:ring-2 focus-within:ring-[#2f7bff]/15">
+                  <span className="text-xl font-bold text-neutral-400">₦</span>
+                  <input
+                    type="text"
+                    readOnly
+                    value={selected ? selected.naira.toLocaleString('en-NG') : ''}
+                    placeholder="Pick a plan below"
+                    className="h-12 w-full bg-transparent text-xl font-bold text-[#07101f] outline-none placeholder:text-base placeholder:font-semibold placeholder:text-neutral-400"
+                  />
+                  {selected && selected.kind === 'data' ? (
+                    <span className="shrink-0 rounded-full bg-[#2f7bff]/10 px-2.5 py-1 text-xs font-bold text-[#1f5fd6]">
+                      {selected.dataLabel}
+                    </span>
+                  ) : null}
+                </div>
+
+                {showCashback ? (
+                  <p className="mt-3 rounded-xl bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-700">
+                    You&apos;ll get ₦{formatBu(cashbackPreview)} cashback back to your wallet
+                  </p>
+                ) : null}
+              </div>
+
               {dataSections.map((section) => {
                 const isHot = section.key === 'hot'
                 return (
-                  <section key={section.key} className="space-y-2.5">
+                  <section
+                    key={section.key}
+                    className={
+                      isHot
+                        ? 'bu-glass-soft space-y-2 rounded-[20px] p-3'
+                        : 'space-y-2'
+                    }
+                  >
                     <div className="flex items-center gap-2">
                       {isHot ? (
-                        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#ff6b2c]/15 text-[#e85a1a]">
-                          <Flame className="h-3.5 w-3.5" fill="currentColor" />
+                        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#ff6b2c]/15 text-[#e85a1a]">
+                          <Flame className="h-3 w-3" fill="currentColor" />
                         </span>
                       ) : null}
                       <p
-                        className={`text-[11px] font-semibold uppercase tracking-[0.18em] ${
+                        className={`text-[10px] font-semibold uppercase tracking-[0.16em] ${
                           isHot ? 'text-[#e85a1a]' : 'text-neutral-500'
                         }`}
                       >
@@ -473,7 +526,7 @@ export default function BuyAirtimeData({
                     </div>
 
                     {isHot ? (
-                      <div className="-mx-1 flex gap-2.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                         {section.plans.map((plan, index) => (
                           <HotPlanCard
                             key={`${section.key}-${plan.item.id}-${index}`}
@@ -484,7 +537,7 @@ export default function BuyAirtimeData({
                         ))}
                       </div>
                     ) : (
-                      <div className="grid grid-cols-2 gap-2.5">
+                      <div className="grid grid-cols-3 gap-2">
                         {section.plans.map((plan, index) => (
                           <PlanCard
                             key={`${section.key}-${plan.item.id}-${index}`}
@@ -567,9 +620,11 @@ export default function BuyAirtimeData({
                 selected.kind === 'data' ? selected.dataLabel : selected.label
               }`
             : `${network?.name ?? title}${kind === 'airtime' ? ' · Custom' : ''}`,
-          amount: `₦${payNaira.toLocaleString('en-NG')}`,
+          amount: showCashback
+            ? `₦${formatBu(Math.round((payNaira - cashbackPreview) * 100) / 100)}`
+            : `₦${payNaira.toLocaleString('en-NG')}`,
           amountHint: showCashback
-            ? `${formatBu(payNaira)} ɃU · +₦${formatBu(cashbackPreview)} cashback`
+            ? `${formatBu(Math.round((payNaira - cashbackPreview) * 100) / 100)} ɃU net · ₦${payNaira.toLocaleString('en-NG')} − ₦${formatBu(cashbackPreview)} cashback`
             : `${formatBu(payNaira)} ɃU · ${title}`,
         }}
         busy={pinBusy}
@@ -615,24 +670,24 @@ function HotPlanCard({
     <button
       type="button"
       onClick={onPick}
-      className={`bu-press relative w-[9.6rem] shrink-0 overflow-hidden rounded-[22px] border px-3.5 py-3.5 text-left transition ${
+      className={`bu-press relative w-[7.5rem] shrink-0 overflow-hidden rounded-[16px] border px-2.5 py-2.5 text-left transition ${
         active
-          ? 'border-[#ff6b2c] bg-gradient-to-br from-[#fff4ee] to-[#ffe4d4] shadow-[0_12px_28px_rgba(232,90,26,0.18)]'
+          ? 'border-[#ff6b2c] bg-gradient-to-br from-[#fff4ee] to-[#ffe4d4] shadow-[0_8px_20px_rgba(232,90,26,0.16)]'
           : 'border-[#ff6b2c]/25 bg-gradient-to-br from-white to-[#fff7f2]'
       }`}
     >
-      <span className="inline-flex items-center gap-1 rounded-full bg-[#ff6b2c]/12 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#e85a1a]">
-        <Flame className="h-3 w-3" fill="currentColor" />
+      <span className="inline-flex items-center gap-0.5 rounded-full bg-[#ff6b2c]/12 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.1em] text-[#e85a1a]">
+        <Flame className="h-2.5 w-2.5" fill="currentColor" />
         Hot
       </span>
       {active ? (
-        <span className="absolute right-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#ff6b2c] text-white">
-          <Check className="h-3 w-3" strokeWidth={3} />
+        <span className="absolute right-2 top-2 flex h-4 w-4 items-center justify-center rounded-full bg-[#ff6b2c] text-white">
+          <Check className="h-2.5 w-2.5" strokeWidth={3} />
         </span>
       ) : null}
-      <p className="mt-2.5 text-[1.35rem] font-bold leading-none tracking-tight text-[#07101f]">{plan.size}</p>
-      <p className="mt-1.5 text-[12px] font-medium text-[#0b1733]/55">{plan.validity}</p>
-      <p className="mt-3 text-[15px] font-bold text-[#e85a1a]">₦{plan.item.naira.toLocaleString('en-NG')}</p>
+      <p className="mt-1.5 text-base font-bold leading-none tracking-tight text-[#07101f]">{plan.size}</p>
+      <p className="mt-0.5 truncate text-[11px] font-medium text-[#0b1733]/55">{plan.validity}</p>
+      <p className="mt-1.5 text-[13px] font-bold text-[#e85a1a]">₦{plan.item.naira.toLocaleString('en-NG')}</p>
     </button>
   )
 }
@@ -650,20 +705,20 @@ function PlanCard({
     <button
       type="button"
       onClick={onPick}
-      className={`bu-press relative rounded-[22px] border px-3.5 py-3.5 text-left transition ${
+      className={`bu-press relative rounded-[16px] border px-2.5 py-2.5 text-left transition ${
         active
-          ? 'border-[#2f7bff] bg-[#2f7bff]/10 shadow-[0_10px_24px_rgba(47,123,255,0.16)]'
+          ? 'border-[#2f7bff] bg-[#2f7bff]/10 shadow-[0_8px_18px_rgba(47,123,255,0.14)]'
           : 'border-black/8 bg-white/90'
       }`}
     >
       {active ? (
-        <span className="absolute right-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#2f7bff] text-white">
-          <Check className="h-3 w-3" strokeWidth={3} />
+        <span className="absolute right-2 top-2 flex h-4 w-4 items-center justify-center rounded-full bg-[#2f7bff] text-white">
+          <Check className="h-2.5 w-2.5" strokeWidth={3} />
         </span>
       ) : null}
-      <p className="pr-6 text-[1.2rem] font-bold leading-none tracking-tight text-[#07101f]">{plan.size}</p>
-      <p className="mt-1.5 truncate text-[12px] font-medium text-[#0b1733]/50">{plan.validity}</p>
-      <p className="mt-2.5 text-[14px] font-bold text-[#1f5fd6]">₦{plan.item.naira.toLocaleString('en-NG')}</p>
+      <p className="pr-5 text-[15px] font-bold leading-none tracking-tight text-[#07101f]">{plan.size}</p>
+      <p className="mt-0.5 truncate text-[11px] font-medium text-[#0b1733]/50">{plan.validity}</p>
+      <p className="mt-1.5 text-[13px] font-bold text-[#1f5fd6]">₦{plan.item.naira.toLocaleString('en-NG')}</p>
     </button>
   )
 }

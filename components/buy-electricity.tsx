@@ -105,12 +105,45 @@ export default function BuyElectricity({ onBack }: { onBack?: () => void }) {
   }, [amount])
   const cashbackPreview = useMemo(() => (naira >= 1000 ? Math.round(naira * 0.02 * 100) / 100 : 0), [naira])
   const previewNetwork = useMemo(() => detectNetwork(phone), [phone])
-  const canVerify = meterNumber.length >= 8 && phone.trim().length >= 10 && naira >= 1000
+  const canVerify = meterNumber.length >= 8 && naira >= 1000 && naira <= 100000
 
   const meterNickname = useMemo(() => {
     if (labelPreset === 'Custom') return customLabel.trim()
     return (labelPreset || '').trim()
   }, [labelPreset, customLabel])
+
+  useEffect(() => {
+    let cancelled = false
+    const formatLocal = (raw: string) => {
+      const digits = raw.replace(/\D/g, '')
+      if (digits.startsWith('234') && digits.length >= 13) return `0${digits.slice(3, 13)}`
+      if (digits.length === 10 && /^[789]/.test(digits)) return `0${digits}`
+      return digits.slice(0, 11)
+    }
+    const applyDefault = (raw: string) => {
+      const local = formatLocal(raw)
+      if (!local || cancelled) return
+      setPhone((current) => (current.trim() ? current : local))
+    }
+    try {
+      const cached =
+        typeof window !== 'undefined' ? window.sessionStorage.getItem('bu_login_phone') || '' : ''
+      if (cached) applyDefault(cached)
+    } catch {
+      // ignore
+    }
+    fetch('/api/me?boot=1', { credentials: 'include', cache: 'no-store' })
+      .then((res) => res.json().catch(() => null))
+      .then((json) => {
+        const profile = json?.data?.profile as { phone_e164?: string; phone?: string } | null
+        const fromMe = String(json?.data?.phone || profile?.phone_e164 || profile?.phone || '')
+        if (fromMe) applyDefault(fromMe)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     if (!userId) {
@@ -256,7 +289,7 @@ export default function BuyElectricity({ onBack }: { onBack?: () => void }) {
           meter_number: verifiedMeter || meterNumber,
           meter_type: meterType,
           amount_naira: naira,
-          phone,
+          phone: phone.trim() || undefined,
           customer_name: customerName,
           claim_cashback: claimCashback,
           pin,
@@ -482,14 +515,14 @@ export default function BuyElectricity({ onBack }: { onBack?: () => void }) {
 
             <label className="mt-4 block">
               <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-500">
-                Phone for receipt
+                Phone for receipt (optional)
               </span>
               <div className="relative mt-2">
                 <input
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   inputMode="tel"
-                  placeholder="0803 000 0000"
+                  placeholder="Defaults to your Bucks number"
                   className={`${fieldClass} !mt-0 pr-14`}
                 />
                 {previewNetwork ? (
@@ -498,6 +531,9 @@ export default function BuyElectricity({ onBack }: { onBack?: () => void }) {
                   </span>
                 ) : null}
               </div>
+              <p className="mt-1.5 text-xs text-neutral-500">
+                Edit to send to someone else.
+              </p>
             </label>
           </div>
 
@@ -872,10 +908,13 @@ export default function BuyElectricity({ onBack }: { onBack?: () => void }) {
           recipient: meterNickname || customerName || verifiedMeter || meterNumber,
           destination: `${disco.short} · ${meterType}`,
           accountNumber: verifiedMeter || meterNumber,
-          amount: `₦${naira.toLocaleString('en-NG')}`,
+          amount:
+            claimCashback && cashbackPreview > 0
+              ? `₦${formatBu(Math.round((naira - cashbackPreview) * 100) / 100)}`
+              : `₦${naira.toLocaleString('en-NG')}`,
           amountHint:
             claimCashback && cashbackPreview > 0
-              ? `${formatBu(naira)} ɃU · +₦${formatBu(cashbackPreview)} cashback`
+              ? `${formatBu(Math.round((naira - cashbackPreview) * 100) / 100)} ɃU net · ₦${naira.toLocaleString('en-NG')} − ₦${formatBu(cashbackPreview)} cashback`
               : `${formatBu(naira)} ɃU · Electricity`,
         }}
         busy={pinBusy}
