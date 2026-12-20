@@ -9,6 +9,7 @@ import { AreaChart, BarChart } from '@/components/web/area-chart'
 import { formatNaira } from '@/lib/money'
 import { adminFetch } from '@/components/admin/api'
 import { AdminPnLPanel, type PnLFocus } from '@/components/admin/pnl-panel'
+import { AdminVtuTodayCard } from '@/components/admin/vtu-today-card'
 import { adminAppPath } from '@/lib/admin/path'
 
 type Overview = {
@@ -68,6 +69,7 @@ const LINKS = [
   { href: adminAppPath('activity'), label: 'Activity', hint: 'Who sends the most ɃU' },
   { href: adminAppPath('events'), label: 'Events', hint: 'Unpublish parties, freeze organisers' },
   { href: adminAppPath('withdrawals'), label: 'Withdrawals', hint: 'Approve, reject, auto or manual' },
+  { href: adminAppPath('vtu'), label: 'Bills & VTU', hint: 'Airtime, Data, Power, TV sales' },
   { href: adminAppPath('ads'), label: 'Adverts', hint: 'App and website placements' },
   { href: adminAppPath('rates'), label: 'ɃU rate & fees', hint: 'FX, Squad fees, free quota' },
   { href: adminAppPath('money'), label: 'Money', hint: 'Making, losing, circulation' },
@@ -329,6 +331,8 @@ export default function SuperAdminPage() {
           )
         })}
       </div>
+
+      <AdminVtuTodayCard />
 
       <AdminPnLPanel
         open={pnlFocus != null}

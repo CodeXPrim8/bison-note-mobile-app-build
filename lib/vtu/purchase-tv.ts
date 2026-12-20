@@ -14,6 +14,7 @@ import {
   vtpassVerifyMeter,
 } from '@/lib/vtu/vtpass'
 import { localPhoneFromInput } from '@/lib/vtu/networks'
+import { markVtuDelivered } from '@/lib/vtu/fulfillment'
 
 export async function listTvBouquets(providerId: TvProviderId) {
   if (!isVtuProviderConfigured() || !isVtpassConfigured()) {
@@ -159,6 +160,7 @@ export async function purchaseTv(input: {
     })
 
     if (pay.ok) {
+      await markVtuDelivered(db, { userId: input.userId, reference, pay })
       return {
         label: `${provider.short} · ${bouquet.name}`,
         provider: provider.id,

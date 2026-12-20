@@ -8,6 +8,7 @@ import { findElectricityDisco, type ElectricityDiscoId, type ElectricityMeterTyp
 import { isVtuProviderConfigured } from '@/lib/vtu/provider'
 import { isVtpassConfigured, makeVtpassRequestId, vtpassPayElectricity, vtpassVerifyMeter } from '@/lib/vtu/vtpass'
 import { creditVtuCashback } from '@/lib/vtu/cashback'
+import { markVtuDelivered } from '@/lib/vtu/fulfillment'
 import { localPhoneFromInput } from '@/lib/vtu/networks'
 
 export async function verifyElectricityMeter(input: {
@@ -130,6 +131,7 @@ export async function purchaseElectricity(input: {
     })
 
     if (pay.ok) {
+      await markVtuDelivered(db, { userId: input.userId, reference, pay })
       const cashbackBu = input.claimCashback
         ? await creditVtuCashback(db, {
             userId: input.userId,

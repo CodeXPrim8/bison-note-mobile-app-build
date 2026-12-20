@@ -9,6 +9,7 @@ import { detectNetwork, localPhoneFromInput, type VtuNetworkId } from '@/lib/vtu
 import { isVtuProviderConfigured } from '@/lib/vtu/provider'
 import { isVtpassConfigured, makeVtpassRequestId, vtpassDataPlans, vtpassPayAirtime, vtpassPayData } from '@/lib/vtu/vtpass'
 import { creditVtuCashback } from '@/lib/vtu/cashback'
+import { markVtuDelivered } from '@/lib/vtu/fulfillment'
 
 export { isVtuProviderConfigured } from '@/lib/vtu/provider'
 
@@ -130,6 +131,7 @@ export async function purchaseVtu(input: {
           })
 
     if (pay.ok) {
+      await markVtuDelivered(db, { userId: input.userId, reference, pay })
       const cashbackBu = input.claimCashback
         ? await creditVtuCashback(db, {
             userId: input.userId,

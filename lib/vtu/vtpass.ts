@@ -271,6 +271,23 @@ export async function vtpassDataPlans(network: VtuNetworkId): Promise<VtuDataPla
   return plans
 }
 
+/** VTpass prepaid wallet balance (what purchases are paid from). */
+export async function vtpassBalance(): Promise<{ naira: number | null; error: string | null }> {
+  if (!isVtpassConfigured()) return { naira: null, error: 'VTpass is not configured' }
+  try {
+    const res = await fetch(`${baseUrl()}/balance`, { method: 'GET', headers: getHeaders(), cache: 'no-store' })
+    const raw = await res.json().catch(() => null)
+    const body = asRecord(raw)
+    const contents = asRecord(body?.contents) ?? asRecord(body?.content)
+    const value = Number(contents?.balance ?? body?.balance)
+    if (Number.isFinite(value)) return { naira: value, error: null }
+    const message = firstNonEmpty(body?.response_description, body?.message, typeof raw === 'string' ? raw : null)
+    return { naira: null, error: message || `VTpass balance unavailable (HTTP ${res.status})` }
+  } catch (error) {
+    return { naira: null, error: error instanceof Error ? error.message : 'VTpass balance unavailable' }
+  }
+}
+
 export function vtpassServiceId(kind: VtuProductKind, network: VtuNetworkId) {
   return kind === 'airtime' ? AIRTIME_SERVICE[network] : DATA_SERVICE[network]
 }

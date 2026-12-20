@@ -7,6 +7,7 @@ import { reverseFailedDebit } from '@/lib/wallet/reverse'
 import { findInternetProvider } from '@/lib/vtu/internet'
 import { isVtuProviderConfigured } from '@/lib/vtu/provider'
 import { localPhoneFromInput } from '@/lib/vtu/networks'
+import { markVtuDelivered } from '@/lib/vtu/fulfillment'
 import {
   isVtpassConfigured,
   makeVtpassRequestId,
@@ -118,6 +119,7 @@ export async function purchaseSmile(input: {
     })
 
     if (pay.ok) {
+      await markVtuDelivered(db, { userId: input.userId, reference, pay })
       return {
         label: `Smile · ${plan.name}`,
         provider: provider.id,
@@ -209,6 +211,7 @@ export async function purchaseSmsclone(input: {
     })
 
     if (pay.ok) {
+      await markVtuDelivered(db, { userId: input.userId, reference, pay })
       return {
         label: `SMSclone · ₦${amount.toLocaleString('en-NG')}`,
         provider: provider.id,

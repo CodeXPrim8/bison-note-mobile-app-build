@@ -22,6 +22,7 @@ const ADMIN_LINKS = [
   { href: adminAppPath('events'), label: 'Events' },
   { href: adminAppPath('money'), label: 'Money' },
   { href: adminAppPath('withdrawals'), label: 'Withdrawals' },
+  { href: adminAppPath('vtu'), label: 'Bills & VTU' },
   { href: adminAppPath('support'), label: 'Support' },
   { href: adminAppPath('ads'), label: 'Adverts' },
   { href: adminAppPath('rates'), label: 'ɃU rate' },
