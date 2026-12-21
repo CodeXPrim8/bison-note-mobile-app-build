@@ -9,7 +9,7 @@ import { AreaChart, BarChart } from '@/components/web/area-chart'
 import { formatNaira } from '@/lib/money'
 import { adminFetch } from '@/components/admin/api'
 import { AdminPnLPanel, type PnLFocus } from '@/components/admin/pnl-panel'
-import { AdminVtuTodayCard } from '@/components/admin/vtu-today-card'
+import { AdminVtpassLowBalanceBanner, AdminVtuTodayCard } from '@/components/admin/vtu-today-card'
 import { adminAppPath } from '@/lib/admin/path'
 
 type Overview = {
@@ -298,6 +298,8 @@ export default function SuperAdminPage() {
           ))}
         </div>
       </div>
+
+      <AdminVtpassLowBalanceBanner />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {kpis.map((item) => {
