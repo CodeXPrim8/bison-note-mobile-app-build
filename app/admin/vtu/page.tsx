@@ -44,6 +44,16 @@ type VtuAdmin = {
 }
 
 const LOW_BALANCE_NAIRA = 10_000
+const VTU_ADMIN_CACHE_KEY = 'bu_admin_vtu_v1'
+
+function readCachedVtu(): VtuAdmin | null {
+  try {
+    const raw = sessionStorage.getItem(VTU_ADMIN_CACHE_KEY)
+    return raw ? (JSON.parse(raw) as VtuAdmin) : null
+  } catch {
+    return null
+  }
+}
 
 const PRODUCT_META: Record<Product, { label: string; Icon: typeof Smartphone; color: string }> = {
   airtime: { label: 'Airtime', Icon: Smartphone, color: 'text-sky-300' },
@@ -69,9 +79,20 @@ export default function AdminVtuPage() {
   const [statusFilter, setStatusFilter] = useState<Status | 'all'>('all')
 
   useEffect(() => {
+    const cached = readCachedVtu()
+    if (cached) setData(cached)
     adminFetch<VtuAdmin>('/api/admin/vtu')
-      .then(setData)
-      .catch((err: Error) => setError(err.message))
+      .then((fresh) => {
+        setData(fresh)
+        try {
+          sessionStorage.setItem(VTU_ADMIN_CACHE_KEY, JSON.stringify(fresh))
+        } catch {
+          // Storage full or disabled; the live figures still render.
+        }
+      })
+      .catch((err: Error) => {
+        if (!cached) setError(err.message)
+      })
   }, [])
 
   const filtered = useMemo(

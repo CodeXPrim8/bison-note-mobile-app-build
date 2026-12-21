@@ -8,13 +8,31 @@ import { formatNaira } from '@/lib/money'
 import { adminFetch } from '@/components/admin/api'
 import { adminAppPath } from '@/lib/admin/path'
 
+const VTU_ADMIN_CACHE_KEY = 'bu_admin_vtu_v1'
+
+type VtuTotals = { totals: { today_sales: number; today_orders: number } }
+
 export function AdminVtuTodayCard() {
   const [today, setToday] = useState<{ sales: number; orders: number } | null>(null)
 
   useEffect(() => {
-    adminFetch<{ totals: { today_sales: number; today_orders: number } }>('/api/admin/vtu')
-      .then((data) => setToday({ sales: data.totals.today_sales, orders: data.totals.today_orders }))
-      .catch(() => setToday(null))
+    try {
+      const raw = sessionStorage.getItem(VTU_ADMIN_CACHE_KEY)
+      const cached = raw ? (JSON.parse(raw) as VtuTotals) : null
+      if (cached?.totals) setToday({ sales: cached.totals.today_sales, orders: cached.totals.today_orders })
+    } catch {
+      // Ignore a bad cache entry; live figures load below.
+    }
+    adminFetch<VtuTotals>('/api/admin/vtu')
+      .then((data) => {
+        setToday({ sales: data.totals.today_sales, orders: data.totals.today_orders })
+        try {
+          sessionStorage.setItem(VTU_ADMIN_CACHE_KEY, JSON.stringify(data))
+        } catch {
+          // Storage full or disabled.
+        }
+      })
+      .catch(() => undefined)
   }, [])
 
   return (

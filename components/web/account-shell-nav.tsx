@@ -15,6 +15,7 @@ const AFFILIATE_LINKS = [
 
 const ADMIN_LINKS = [
   { href: adminAppPath(), label: 'Overview' },
+  { href: adminAppPath('vtu'), label: 'Bills & VTU' },
   { href: adminAppPath('threats'), label: 'Threat Intel' },
   { href: adminAppPath('users'), label: 'Users' },
   { href: adminAppPath('mail'), label: 'Mail' },
@@ -22,7 +23,6 @@ const ADMIN_LINKS = [
   { href: adminAppPath('events'), label: 'Events' },
   { href: adminAppPath('money'), label: 'Money' },
   { href: adminAppPath('withdrawals'), label: 'Withdrawals' },
-  { href: adminAppPath('vtu'), label: 'Bills & VTU' },
   { href: adminAppPath('support'), label: 'Support' },
   { href: adminAppPath('ads'), label: 'Adverts' },
   { href: adminAppPath('rates'), label: 'ɃU rate' },

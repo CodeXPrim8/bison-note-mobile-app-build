@@ -272,15 +272,24 @@ export async function vtpassDataPlans(network: VtuNetworkId): Promise<VtuDataPla
 }
 
 /** VTpass prepaid wallet balance (what purchases are paid from). */
+const BALANCE_TTL_MS = 60_000
+let balanceCache: { naira: number; at: number } | null = null
+
 export async function vtpassBalance(): Promise<{ naira: number | null; error: string | null }> {
   if (!isVtpassConfigured()) return { naira: null, error: 'VTpass is not configured' }
+  if (balanceCache && Date.now() - balanceCache.at < BALANCE_TTL_MS) {
+    return { naira: balanceCache.naira, error: null }
+  }
   try {
     const res = await fetch(`${baseUrl()}/balance`, { method: 'GET', headers: getHeaders(), cache: 'no-store' })
     const raw = await res.json().catch(() => null)
     const body = asRecord(raw)
     const contents = asRecord(body?.contents) ?? asRecord(body?.content)
     const value = Number(contents?.balance ?? body?.balance)
-    if (Number.isFinite(value)) return { naira: value, error: null }
+    if (Number.isFinite(value)) {
+      balanceCache = { naira: value, at: Date.now() }
+      return { naira: value, error: null }
+    }
     const message = firstNonEmpty(body?.response_description, body?.message, typeof raw === 'string' ? raw : null)
     return { naira: null, error: message || `VTpass balance unavailable (HTTP ${res.status})` }
   } catch (error) {
